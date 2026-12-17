@@ -397,21 +397,194 @@ function rowHasOtherColumn(cell) {
 
 let layoutBoxes = [];
 
-function drawCrests() {
-  if (!state.match) return;
+function computeScoreLayout() {
+  const m = state.match;
+  let scoreStr;
+  let label;
+  let leftStr = null;
+  let rightStr = null;
+  if (!m) {
+    scoreStr = "0 - 0";
+    label = "FULL TIME";
+  } else {
+    const s = currentSides();
+    if (s.leftScore != null && s.rightScore != null) {
+      leftStr = String(s.leftScore);
+      rightStr = String(s.rightScore);
+      scoreStr = `${leftStr} - ${rightStr}`;
+    } else {
+      scoreStr = "VS";
+    }
+    label = statusLabel(m);
+  }
+
+  const scoreCell = state.layout.score;
+  const labelCell = state.layout.label;
+  const stacked = scoreCell === labelCell;
+  const cx = cellX(scoreCell);
+  const cy = cellY(scoreCell) - (stacked ? 70 : 0);
+
+  // Big serif score, shrinks to fit the chosen column.
+  const maxW = rowHasOtherColumn(scoreCell) ? 296 : colMaxW(scoreCell);
+  let size = 312;
+  ctx.font = `400 ${size}px "Playfair Display"`;
+  while (size > 100 && ctx.measureText(scoreStr).width > maxW) {
+    size -= 6;
+    ctx.font = `400 ${size}px "Playfair Display"`;
+  }
+  const width = ctx.measureText(scoreStr).width;
+  const baseline = cy + size * 0.35;
+  const box = { x: cx - width / 2, y: cy - size * 0.38, w: width, h: size * 0.76 };
+
+  // Centre of each goal number, so the crests can sit above or below them.
+  let leftDigitCx = null;
+  let rightDigitCx = null;
+  if (leftStr != null) {
+    const wL = ctx.measureText(leftStr).width;
+    const wR = ctx.measureText(rightStr).width;
+    leftDigitCx = box.x + wL / 2;
+    rightDigitCx = box.x + width - wR / 2;
+  }
+
+  return { scoreStr, label, scoreCell, labelCell, stacked, cx, cy, size, baseline, box, leftDigitCx, rightDigitCx };
+}
+
+function computeBadgeLayout(score) {
   const cell = state.layout.badges;
+  const cx = cellX(cell);
+  const cy = cellY(cell);
   const shared = rowHasOtherColumn(cell);
   const box = shared ? 138 : 164;
   const gap = shared ? 20 : 30;
-  const cx = cellX(cell);
-  const cy = cellY(cell);
+  // Badges above or below the score: sit each crest over its team's goals.
+  const aligned = cell[0] !== score.scoreCell[0] && score.leftDigitCx != null;
+  let leftCx;
+  let rightCx;
+
+  if (aligned) {
+    leftCx = score.leftDigitCx;
+    rightCx = score.rightDigitCx;
+    const minCx = 40 + box / 2;
+    const maxCx = W - 40 - box / 2;
+    leftCx = Math.max(minCx, Math.min(maxCx, leftCx));
+    rightCx = Math.max(minCx, Math.min(maxCx, rightCx));
+    if (rightCx - leftCx < box + 12) {
+      const mid = (leftCx + rightCx) / 2;
+      leftCx = mid - (box + 12) / 2;
+      rightCx = mid + (box + 12) / 2;
+    }
+  } else {
+    leftCx = cx - (box + gap) / 2;
+    rightCx = cx + (box + gap) / 2;
+  }
+
+  const leftBox = { x: leftCx - box / 2, y: cy - box / 2, w: box, h: box };
+  const rightBox = { x: rightCx - box / 2, y: cy - box / 2, w: box, h: box };
+  const pairBox = {
+    x: Math.min(leftBox.x, rightBox.x),
+    y: cy - box / 2,
+    w: Math.max(leftBox.x + box, rightBox.x + box) - Math.min(leftBox.x, rightBox.x),
+    h: box,
+  };
+  return { cell, cx, cy, box, gap, leftCx, rightCx, leftBox, rightBox, pairBox, aligned };
+}
+
+function freeSegments(lo, hi, blocks, pad) {
+  let segs = [[lo, hi]];
+  for (const b of blocks) {
+    const bl = b.x - pad;
+    const br = b.x + b.w + pad;
+    const next = [];
+    for (const [a, c] of segs) {
+      if (br <= a || bl >= c) {
+        next.push([a, c]);
+        continue;
+      }
+      if (bl > a) next.push([a, Math.min(c, bl)]);
+      if (br < c) next.push([Math.max(a, br), c]);
+    }
+    segs = next;
+  }
+  return segs.filter(([a, c]) => c - a > 1);
+}
+
+function computeLabelLayout(score, badge) {
+  const labelCell = score.labelCell;
+  const cx0 = cellX(labelCell);
+  const cy = cellY(labelCell) + (score.stacked ? 70 : 0);
+  let maxW = rowHasOtherColumn(labelCell) ? 296 : colMaxW(labelCell);
+  let cx = cx0;
+
+  // Keep the label clear of the crests when they share a row.
+  if (badge.cell[0] === labelCell[0]) {
+    const pad = 16;
+    const blocks = [badge.leftBox, badge.rightBox];
+    const zoneL = Math.max(40, cx0 - maxW / 2);
+    const zoneR = Math.min(W - 40, cx0 + maxW / 2);
+    const segs = freeSegments(zoneL, zoneR, blocks, pad);
+    let pick = null;
+    for (const [a, c] of segs) {
+      if (a <= cx0 && cx0 <= c) {
+        pick = [a, c];
+        break;
+      }
+    }
+    if (!pick && segs.length) {
+      let bestD = Infinity;
+      for (const [a, c] of segs) {
+        const d = cx0 < a ? a - cx0 : cx0 - c;
+        if (d < bestD) {
+          bestD = d;
+          pick = [a, c];
+        }
+      }
+    }
+    if (!pick || pick[1] - pick[0] < 180) {
+      // Not enough room in the chosen column: use the widest free gap in the row.
+      const rowSegs = freeSegments(40, W - 40, blocks, pad);
+      let widest = null;
+      for (const [a, c] of rowSegs) {
+        if (!widest || c - a > widest[1] - widest[0]) widest = [a, c];
+      }
+      if (widest) pick = widest;
+    }
+    if (pick) {
+      cx = (pick[0] + pick[1]) / 2;
+      maxW = pick[1] - pick[0];
+    }
+  }
+
+  // Status label, shrinks to fit the free space.
+  let fs = 31;
+  let tr = 11.5;
+  const labelFont = () => `500 ${fs}px "Montserrat"`;
+  const measureLabel = () => {
+    ctx.save();
+    ctx.font = labelFont();
+    const chars = [...score.label];
+    const widths = chars.map((ch) => ctx.measureText(ch).width);
+    const total = widths.reduce((a, b) => a + b, 0) + tr * Math.max(0, chars.length - 1);
+    ctx.restore();
+    return total;
+  };
+  let width = measureLabel();
+  while (width > maxW && fs > 14) {
+    const k = Math.max(0.7, maxW / width);
+    fs = Math.max(14, Math.floor(fs * k));
+    tr = Math.max(2, tr * k);
+    width = measureLabel();
+  }
+  const baseline = cy + fs * 0.35;
+  const box = { x: cx - width / 2, y: cy - fs * 0.6, w: width, h: fs * 1.2 };
+  return { label: score.label, cx, cy, fs, tr, baseline, width, box };
+}
+
+function drawCrests(badge) {
+  if (!state.match) return;
   const s = currentSides();
-  const cxRight = cx + (box + gap) / 2;
-  const cxLeft = cx - (box + gap) / 2;
-  drawCrest(s.rightLogo, cxRight, cy, box);
-  drawCrest(s.leftLogo, cxLeft, cy, box);
-  const half = box + gap / 2;
-  layoutBoxes.push({ x: cx - half, y: cy - box / 2, w: half * 2, h: box });
+  drawCrest(s.rightLogo, badge.rightCx, badge.cy, badge.box);
+  drawCrest(s.leftLogo, badge.leftCx, badge.cy, badge.box);
+  layoutBoxes.push(badge.leftBox, badge.rightBox);
 }
 
 function drawTracked(text, cx, y, tracking, font) {
@@ -439,37 +612,7 @@ function statusLabel(match) {
   return String(match.statusLabel || "FULL TIME").toUpperCase();
 }
 
-function drawScoreAndLabel() {
-  const m = state.match;
-  let scoreStr;
-  let label;
-  if (!m) {
-    scoreStr = "0 - 0";
-    label = "FULL TIME";
-  } else {
-    const s = currentSides();
-    scoreStr = s.leftScore != null && s.rightScore != null ? `${s.leftScore} - ${s.rightScore}` : "VS";
-    label = statusLabel(m);
-  }
-
-  const scoreCell = state.layout.score;
-  const labelCell = state.layout.label;
-  const stacked = scoreCell === labelCell;
-  const scoreCx = cellX(scoreCell);
-  const scoreCy = cellY(scoreCell) - (stacked ? 70 : 0);
-  const labelCx = cellX(labelCell);
-  const labelCy = cellY(labelCell) + (stacked ? 70 : 0);
-
-  // Big serif score, shrinks to fit the chosen column.
-  const maxW = rowHasOtherColumn(scoreCell) ? 296 : colMaxW(scoreCell);
-  let size = 312;
-  ctx.font = `400 ${size}px "Playfair Display"`;
-  while (size > 100 && ctx.measureText(scoreStr).width > maxW) {
-    size -= 6;
-    ctx.font = `400 ${size}px "Playfair Display"`;
-  }
-  const baseline = scoreCy + size * 0.35;
-
+function drawScore(score) {
   ctx.save();
   ctx.textAlign = "center";
   ctx.textBaseline = "alphabetic";
@@ -477,44 +620,21 @@ function drawScoreAndLabel() {
   ctx.shadowColor = "rgba(0,0,0,0.55)";
   ctx.shadowBlur = 36;
   ctx.shadowOffsetY = 10;
-  ctx.fillText(scoreStr, scoreCx, baseline);
+  ctx.font = `400 ${score.size}px "Playfair Display"`;
+  ctx.fillText(score.scoreStr, score.cx, score.baseline);
   ctx.restore();
+  layoutBoxes.push(score.box);
+}
 
-  const scoreW = ctx.measureText(scoreStr).width;
-  layoutBoxes.push({ x: scoreCx - scoreW / 2, y: scoreCy - size * 0.38, w: scoreW, h: size * 0.76 });
-
-  // Status label, shrinks to fit the chosen column.
-  const labelMaxW = rowHasOtherColumn(labelCell) ? 296 : colMaxW(labelCell);
-  let fs = 31;
-  let tr = 11.5;
-  const labelFont = () => `500 ${fs}px "Montserrat"`;
-  const measureLabel = () => {
-    ctx.save();
-    ctx.font = labelFont();
-    const chars = [...label];
-    const widths = chars.map((ch) => ctx.measureText(ch).width);
-    const total = widths.reduce((a, b) => a + b, 0) + tr * Math.max(0, chars.length - 1);
-    ctx.restore();
-    return total;
-  };
-  let labelW = measureLabel();
-  while (labelW > labelMaxW && fs > 14) {
-    const k = Math.max(0.7, labelMaxW / labelW);
-    fs = Math.max(14, Math.floor(fs * k));
-    tr = Math.max(2, tr * k);
-    labelW = measureLabel();
-  }
-  const labelBaseline = labelCy + fs * 0.35;
-
+function drawLabel(label) {
   ctx.save();
   ctx.fillStyle = "rgba(255,255,255,0.95)";
   ctx.shadowColor = "rgba(0,0,0,0.5)";
   ctx.shadowBlur = 18;
   ctx.shadowOffsetY = 4;
-  drawTracked(label, labelCx, labelBaseline, tr, labelFont());
+  drawTracked(label.label, label.cx, label.baseline, label.tr, `500 ${label.fs}px "Montserrat"`);
   ctx.restore();
-
-  layoutBoxes.push({ x: labelCx - labelW / 2, y: labelCy - fs * 0.6, w: labelW, h: fs * 1.2 });
+  layoutBoxes.push(label.box);
 }
 
 function drawWatermark() {
@@ -532,6 +652,9 @@ function drawWatermark() {
     { x: W - 54 - total, y: H - 28 },
     { x: 54, y: 64 },
     { x: W - 54 - total, y: 64 },
+    { x: 54, y: 675 },
+    { x: W - 54 - total, y: 675 },
+    { x: (W - total) / 2, y: 675 },
     { x: (W - total) / 2, y: H - 28 },
     { x: (W - total) / 2, y: 64 },
   ];
@@ -584,8 +707,12 @@ function render() {
   drawGrain();
   drawOverlays();
   layoutBoxes = [];
-  drawCrests();
-  drawScoreAndLabel();
+  const score = computeScoreLayout();
+  const badge = computeBadgeLayout(score);
+  const label = computeLabelLayout(score, badge);
+  drawCrests(badge);
+  drawScore(score);
+  drawLabel(label);
   drawWatermark();
 }
 
@@ -962,11 +1089,41 @@ function buildSamples() {
 /* ------------------------------------------------------------------ */
 /* Layout pickers                                                      */
 /* ------------------------------------------------------------------ */
+function badgeCellBlocked(cell) {
+  return cell === state.layout.score || cell === state.layout.label;
+}
+
+function ensureBadgesFree() {
+  if (!badgeCellBlocked(state.layout.badges)) return;
+  const free = CELLS.filter((c) => !badgeCellBlocked(c));
+  if (!free.length) return;
+  const cur = CELLS.indexOf(state.layout.badges);
+  const curCol = cur % 3;
+  const curRow = Math.floor(cur / 3);
+  let best = free[0];
+  let bestD = Infinity;
+  for (const c of free) {
+    const i = CELLS.indexOf(c);
+    const d = Math.abs((i % 3) - curCol) + Math.abs(Math.floor(i / 3) - curRow);
+    if (d < bestD) {
+      bestD = d;
+      best = c;
+    }
+  }
+  state.layout.badges = best;
+}
+
 function updatePosUI() {
   for (const box of els.posCells) {
     const key = box.dataset.pos;
     for (const b of box.children) {
+      const blocked = key === "badges" && badgeCellBlocked(b.dataset.cell);
       b.classList.toggle("active", b.dataset.cell === state.layout[key]);
+      b.disabled = blocked;
+      b.classList.toggle("blocked", blocked);
+      b.title = blocked
+        ? `${CELL_NAMES[b.dataset.cell]} — used by another part`
+        : CELL_NAMES[b.dataset.cell];
     }
   }
 }
@@ -983,7 +1140,9 @@ function buildPosPickers() {
       b.title = CELL_NAMES[cell];
       b.setAttribute("aria-label", `${box.getAttribute("aria-label")}: ${CELL_NAMES[cell]}`);
       b.addEventListener("click", () => {
+        if (key === "badges" && badgeCellBlocked(cell)) return;
         state.layout[key] = cell;
+        if (key !== "badges") ensureBadgesFree();
         updatePosUI();
         render();
       });

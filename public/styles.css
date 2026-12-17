@@ -463,6 +463,13 @@ body {
   background: rgba(201, 247, 105, 0.85);
   border-color: var(--accent);
 }
+.pos-cell:disabled {
+  cursor: not-allowed;
+  background: transparent;
+  border-color: #1a241f;
+  opacity: 0.4;
+}
+.pos-cell:disabled:hover { border-color: #1a241f; }
 
 /* ---------- actions ---------- */
 .actions {
