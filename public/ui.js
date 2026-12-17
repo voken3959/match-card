@@ -10,17 +10,11 @@ import {
   shortDate,
   crestAltDiffers,
   render,
+  renderTo,
 } from "./app.js";
 import { initAuth } from "./auth-ui.js";
 
 state.premium = false;
-
-const cardCtx = canvas.getContext("2d");
-const cardFillText = cardCtx.fillText;
-cardCtx.fillText = function () {
-  if (state.premium && /^600 16px/.test(this.font)) return;
-  return cardFillText.apply(this, arguments);
-};
 
 function setStatus(kind, message) {
   const el = els.status;
@@ -456,10 +450,18 @@ function fileName() {
   return `${clean(m.home.name)}-vs-${clean(m.away.name)}.png`;
 }
 
-function download() {
-  if (!state.match) return;
-  render();
-  canvas.toBlob((blob) => {
+const CARD_EXPORT_W = 3072;
+const CARD_EXPORT_H = 3840;
+
+async function download() {
+  if (!state.match || els.download.disabled) return;
+  els.download.disabled = true;
+  setStatus("loading", "Making the 4K PNG…");
+  await new Promise((r) => setTimeout(r, 30));
+  try {
+    const out = makeCanvas(CARD_EXPORT_W, CARD_EXPORT_H);
+    renderTo(out);
+    const blob = await new Promise((resolve) => out.toBlob(resolve, "image/png"));
     if (!blob) {
       setStatus("error", "Could not make the PNG. Try again.");
       return;
@@ -471,8 +473,13 @@ function download() {
     document.body.appendChild(a);
     a.click();
     a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 6000);
-  }, "image/png");
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    setStatus("ok", "");
+  } catch {
+    setStatus("error", "Could not make the PNG. Try again.");
+  } finally {
+    els.download.disabled = false;
+  }
 }
 
 const SAMPLES = [

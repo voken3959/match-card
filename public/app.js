@@ -1,10 +1,19 @@
 /* Match Card — draws the score graphic on a 1080 × 1350 canvas. */
 
 const canvas = document.getElementById("card");
-const ctx = canvas.getContext("2d");
+const mainCtx = canvas.getContext("2d");
+let ctx = mainCtx;
+let shadowK = 1;
 const W = 1080;
 const H = 1350;
 const WATERMARK = "fsrm-app.vercel.app";
+
+// Canvas shadows ignore the context scale, so scale them by hand for big exports.
+function setShadow(color, blur, oy) {
+  ctx.shadowColor = color;
+  ctx.shadowBlur = blur * shadowK;
+  ctx.shadowOffsetY = oy * shadowK;
+}
 
 const els = {
   form: document.getElementById("resolve-form"),
@@ -241,7 +250,11 @@ function drawPhoto() {
   const scale = Math.max(W / iw, H / ih) * state.zoom;
   const dw = iw * scale;
   const dh = ih * scale;
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
   ctx.drawImage(img, (W - dw) / 2, (H - dh) / 2, dw, dh);
+  ctx.restore();
 }
 
 /* ------------------------------------------------------------------ */
@@ -271,9 +284,7 @@ function drawCrest(img, cx, cy, box) {
   const w = img.naturalWidth * r;
   const h = img.naturalHeight * r;
   ctx.save();
-  ctx.shadowColor = "rgba(0,0,0,0.55)";
-  ctx.shadowBlur = 28;
-  ctx.shadowOffsetY = 8;
+  setShadow("rgba(0,0,0,0.55)", 28, 8);
   ctx.drawImage(img, cx - w / 2, cy - h / 2, w, h);
   ctx.restore();
   ctx.drawImage(img, cx - w / 2, cy - h / 2, w, h);
@@ -497,9 +508,7 @@ function drawScore(score) {
   ctx.textAlign = "center";
   ctx.textBaseline = "alphabetic";
   ctx.fillStyle = "#ffffff";
-  ctx.shadowColor = "rgba(0,0,0,0.5)";
-  ctx.shadowBlur = 30;
-  ctx.shadowOffsetY = 8;
+  setShadow("rgba(0,0,0,0.5)", 30, 8);
   ctx.font = `${SCORE_WEIGHT} ${score.size}px "Montserrat"`;
   ctx.fillText(score.str, score.cx, score.baseline);
   ctx.restore();
@@ -525,18 +534,14 @@ function drawTrackedRight(text, right, y, tracking, font, fill) {
 function drawLabel(text) {
   if (!text) return;
   ctx.save();
-  ctx.shadowColor = "rgba(0,0,0,0.55)";
-  ctx.shadowBlur = 14;
-  ctx.shadowOffsetY = 3;
+  setShadow("rgba(0,0,0,0.55)", 14, 3);
   drawTrackedRight(text, W - 56, 66, 7, '600 22px "Montserrat"', "rgba(255,255,255,0.94)");
   ctx.restore();
 }
 
 function drawBall(cx, cy, r) {
   ctx.save();
-  ctx.shadowColor = "rgba(0,0,0,0.45)";
-  ctx.shadowBlur = 8;
-  ctx.shadowOffsetY = 2;
+  setShadow("rgba(0,0,0,0.45)", 8, 2);
   ctx.fillStyle = "rgba(255,255,255,0.96)";
   ctx.beginPath();
   ctx.arc(cx, cy, r, 0, Math.PI * 2);
@@ -578,9 +583,7 @@ function drawScorers(sc) {
   const rightNameX = W / 2 + 18;
   ctx.save();
   ctx.textBaseline = "alphabetic";
-  ctx.shadowColor = "rgba(0,0,0,0.55)";
-  ctx.shadowBlur = 10;
-  ctx.shadowOffsetY = 2;
+  setShadow("rgba(0,0,0,0.55)", 10, 2);
   const count = Math.max(home.length, away.length);
   for (let i = 0; i < count; i++) {
     const cy = top + (i + 0.5) * lh;
@@ -612,14 +615,13 @@ function drawScorers(sc) {
 }
 
 function drawWatermark() {
+  if (state.premium) return;
   ctx.save();
   ctx.font = '600 16px "Montserrat"';
   ctx.textAlign = "left";
   ctx.textBaseline = "alphabetic";
   ctx.fillStyle = "rgba(255,255,255,0.6)";
-  ctx.shadowColor = "rgba(0,0,0,0.5)";
-  ctx.shadowBlur = 12;
-  ctx.shadowOffsetY = 2;
+  setShadow("rgba(0,0,0,0.5)", 12, 2);
   const tracking = 2.4;
   let x = 56;
   const y = 66;
@@ -630,7 +632,7 @@ function drawWatermark() {
   ctx.restore();
 }
 
-function render() {
+function drawCard() {
   ctx.clearRect(0, 0, W, H);
   ctx.fillStyle = "#05100b";
   ctx.fillRect(0, 0, W, H);
@@ -650,6 +652,29 @@ function render() {
   drawScorers(layout.scorers);
   drawLabel(layout.label);
   drawWatermark();
+}
+
+function render() {
+  ctx = mainCtx;
+  shadowK = 1;
+  drawCard();
+}
+
+// Draw the card on another canvas at any size. Width sets the scale.
+function renderTo(out) {
+  const prev = ctx;
+  const prevK = shadowK;
+  const g = out.getContext("2d");
+  const k = out.width / W;
+  g.setTransform(k, 0, 0, out.height / H, 0, 0);
+  ctx = g;
+  shadowK = k;
+  try {
+    drawCard();
+  } finally {
+    ctx = prev;
+    shadowK = prevK;
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -702,4 +727,5 @@ export {
   shortDate,
   crestAltDiffers,
   render,
+  renderTo,
 };
