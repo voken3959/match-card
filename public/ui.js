@@ -114,14 +114,153 @@ async function chooseBg(bg) {
   state.zoom = 1;
   els.zoom.value = "100";
   if (bg.type === "photo") {
-    state.bgImg = await loadImageSafe(bg.src);
-    if (!state.bgImg) setStatus("error", "That photo could not be loaded. Try another file.");
+    if (bg.id === "upload" && state.upload?.enhanced) {
+      state.bgImg = state.upload.enhanced;
+    } else {
+      state.bgImg = await loadImageSafe(bg.src);
+      if (!state.bgImg) setStatus("error", "That photo could not be loaded. Try another file.");
+    }
   } else {
     state.bgImg = null;
   }
   els.photoCtl.hidden = state.bg.type !== "photo";
   renderBgGrid();
   render();
+}
+
+const UPLOAD_LONG = 3840;
+const UPLOAD_MAX_AREA = 12000000;
+
+function makeCanvas(w, h) {
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  return c;
+}
+
+function smoothDraw(g, src, sw, sh, dw, dh) {
+  g.imageSmoothingEnabled = true;
+  g.imageSmoothingQuality = "high";
+  g.drawImage(src, 0, 0, sw, sh, 0, 0, dw, dh);
+}
+
+// Upgrade an uploaded photo to 4K: smoother upscale, richer colour, sharper edges.
+function enhancePhoto(img) {
+  const sw = img.naturalWidth || img.width;
+  const sh = img.naturalHeight || img.height;
+  if (!sw || !sh) return null;
+  let tw;
+  let th;
+  if (sw >= sh) {
+    tw = UPLOAD_LONG;
+    th = Math.round((sh * UPLOAD_LONG) / sw);
+  } else {
+    th = UPLOAD_LONG;
+    tw = Math.round((sw * UPLOAD_LONG) / sh);
+  }
+  tw = Math.max(1, tw);
+  th = Math.max(1, th);
+  if (tw * th > UPLOAD_MAX_AREA) {
+    const k = Math.sqrt(UPLOAD_MAX_AREA / (tw * th));
+    tw = Math.max(1, Math.round(tw * k));
+    th = Math.max(1, Math.round(th * k));
+  }
+
+  // Grow the photo in small steps so the 4K copy stays smooth.
+  let cw = sw;
+  let ch = sh;
+  let src = img;
+  for (let step = 0; step < 8 && (cw < tw || ch < th); step++) {
+    const nw = Math.min(tw, cw * 2);
+    const nh = Math.max(1, Math.round((nw * th) / tw));
+    const c = makeCanvas(nw, nh);
+    smoothDraw(c.getContext("2d"), src, cw, ch, nw, nh);
+    src = c;
+    cw = nw;
+    ch = nh;
+  }
+
+  const out = makeCanvas(tw, th);
+  const g = out.getContext("2d", { willReadFrequently: true });
+  smoothDraw(g, src, cw, ch, tw, th);
+
+  let data;
+  try {
+    data = g.getImageData(0, 0, tw, th);
+  } catch {
+    return out;
+  }
+  const px = data.data;
+  const n = tw * th;
+
+  // Colour: lift saturation (more on dull pixels), small contrast and brightness bump.
+  for (let i = 0; i < px.length; i += 4) {
+    const r = px[i];
+    const gg = px[i + 1];
+    const b = px[i + 2];
+    const y = 0.299 * r + 0.587 * gg + 0.114 * b;
+    const mx = Math.max(r, gg, b);
+    const mn = Math.min(r, gg, b);
+    const sat = mx > 0 ? (mx - mn) / mx : 0;
+    const k = 1.1 + 0.12 * (1 - sat);
+    px[i] = 128 + (y + (r - y) * k - 128) * 1.06 + 2;
+    px[i + 1] = 128 + (y + (gg - y) * k - 128) * 1.06 + 2;
+    px[i + 2] = 128 + (y + (b - y) * k - 128) * 1.06 + 2;
+  }
+
+  // Sharpen: box-blur the brightness, then add back the difference (unsharp mask).
+  const rad = Math.max(1, Math.round(tw / 960));
+  const div = rad * 2 + 1;
+  const lumaH = new Float32Array(n);
+  const row = new Float32Array(tw);
+  for (let y = 0; y < th; y++) {
+    const off = y * tw;
+    for (let x = 0; x < tw; x++) {
+      const i = (off + x) * 4;
+      row[x] = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
+    }
+    let sum = 0;
+    for (let x = -rad; x <= rad; x++) sum += row[x < 0 ? 0 : x >= tw ? tw - 1 : x];
+    for (let x = 0; x < tw; x++) {
+      lumaH[off + x] = sum / div;
+      const a = x - rad < 0 ? 0 : x - rad;
+      const b = x + rad + 1 >= tw ? tw - 1 : x + rad + 1;
+      sum += row[b] - row[a];
+    }
+  }
+  const col = new Float32Array(tw);
+  for (let k = -rad; k <= rad; k++) {
+    const yy = k < 0 ? 0 : k >= th ? th - 1 : k;
+    const off = yy * tw;
+    for (let x = 0; x < tw; x++) col[x] += lumaH[off + x];
+  }
+  const amount = 0.8;
+  const thresh = 3;
+  for (let y = 0; y < th; y++) {
+    const off = y * tw;
+    for (let x = 0; x < tw; x++) {
+      const i = (off + x) * 4;
+      const orig = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
+      const blur = col[x] / div;
+      let d = orig - blur;
+      if (d > thresh) d -= thresh;
+      else if (d < -thresh) d += thresh;
+      else d = 0;
+      if (d !== 0 && orig > 1) {
+        const sc = Math.min(1.35, Math.max(0.7, 1 + (amount * d) / orig));
+        px[i] = px[i] * sc;
+        px[i + 1] = px[i + 1] * sc;
+        px[i + 2] = px[i + 2] * sc;
+      }
+    }
+    const yOut = Math.max(0, y - rad);
+    const yIn = Math.min(th - 1, y + rad + 1);
+    const oo = yOut * tw;
+    const ii = yIn * tw;
+    for (let x = 0; x < tw; x++) col[x] += lumaH[ii + x] - lumaH[oo + x];
+  }
+  g.putImageData(data, 0, 0);
+  return out;
 }
 
 async function onFile(file) {
@@ -151,7 +290,15 @@ async function onFile(file) {
     setStatus("error", "Could not open that image. Try another photo.");
     return;
   }
-  state.upload = { src };
+  setStatus("loading", "Making your photo 4K…");
+  await new Promise((r) => setTimeout(r, 30));
+  let enhanced = null;
+  try {
+    enhanced = enhancePhoto(img);
+  } catch {
+    enhanced = null;
+  }
+  state.upload = { src, enhanced };
   setStatus("ok", "");
   await chooseBg({ type: "photo", id: "upload", name: "Your photo", src });
 }

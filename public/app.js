@@ -235,9 +235,12 @@ function drawGrain() {
 function drawPhoto() {
   const img = state.bgImg;
   if (!img) return;
-  const scale = Math.max(W / img.naturalWidth, H / img.naturalHeight) * state.zoom;
-  const dw = img.naturalWidth * scale;
-  const dh = img.naturalHeight * scale;
+  const iw = img.naturalWidth || img.width;
+  const ih = img.naturalHeight || img.height;
+  if (!iw || !ih) return;
+  const scale = Math.max(W / iw, H / ih) * state.zoom;
+  const dw = iw * scale;
+  const dh = ih * scale;
   ctx.drawImage(img, (W - dw) / 2, (H - dh) / 2, dw, dh);
 }
 
