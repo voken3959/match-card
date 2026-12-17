@@ -4,6 +4,7 @@ const canvas = document.getElementById("card");
 const ctx = canvas.getContext("2d");
 const W = 1080;
 const H = 1350;
+const WATERMARK = "match-card-topaz.vercel.app";
 
 const els = {
   form: document.getElementById("resolve-form"),
@@ -14,6 +15,8 @@ const els = {
   matchBox: document.getElementById("matchBox"),
   matchTitle: document.getElementById("matchTitle"),
   matchMeta: document.getElementById("matchMeta"),
+  crestRow: document.getElementById("crestRow"),
+  crestBtns: [...document.querySelectorAll("[data-crest]")],
   swapBtn: document.getElementById("swapBtn"),
   candidates: document.getElementById("candidates"),
   bgGrid: document.getElementById("bgGrid"),
@@ -115,6 +118,8 @@ const state = {
   matchIndex: 0,
   swap: false,
   logos: { home: null, away: null },
+  logosAlt: { home: null, away: null },
+  crestMode: "auto",
   logoToken: null,
   bg: { type: "theme", id: "night" },
   bgImg: null,
@@ -292,13 +297,63 @@ function drawCrest(img, cx, cy, box) {
   ctx.drawImage(img, cx - w / 2, cy - h / 2, w, h);
 }
 
+/* ------------------------------------------------------------------ */
+/* Crest colour: use the light crest when the normal one is too dark   */
+/* ------------------------------------------------------------------ */
+const brightCache = new WeakMap();
+
+function logoBrightness(img) {
+  if (!img || !img.naturalWidth) return 0;
+  if (brightCache.has(img)) return brightCache.get(img);
+  const s = 48;
+  const c = document.createElement("canvas");
+  c.width = c.height = s;
+  const g = c.getContext("2d", { willReadFrequently: true });
+  g.drawImage(img, 0, 0, s, s);
+  let data;
+  try {
+    data = g.getImageData(0, 0, s, s).data;
+  } catch {
+    return 0;
+  }
+  let sum = 0;
+  let n = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i + 3] < 40) continue;
+    sum += Math.max(data[i], data[i + 1], data[i + 2]) / 255;
+    n++;
+  }
+  const v = n ? sum / n : 0;
+  brightCache.set(img, v);
+  return v;
+}
+
+const DARK_CREST = 0.42;
+
+function crestFor(logo, logoAlt, mode) {
+  if (!logo) return logoAlt || null;
+  if (mode === "original") return logo;
+  if (mode === "alt") return logoAlt || logo;
+  if (!logoAlt) return logo;
+  const a = logoBrightness(logo);
+  const b = logoBrightness(logoAlt);
+  return a < DARK_CREST && b > a + 0.12 ? logoAlt : logo;
+}
+
+function crestAltDiffers(logo, logoAlt) {
+  if (!logo || !logoAlt) return false;
+  return Math.abs(logoBrightness(logo) - logoBrightness(logoAlt)) > 0.08;
+}
+
 function currentSides() {
   const m = state.match;
+  const homeCrest = crestFor(state.logos.home, state.logosAlt.home, state.crestMode);
+  const awayCrest = crestFor(state.logos.away, state.logosAlt.away, state.crestMode);
   return {
     leftTeam: state.swap ? m.away : m.home,
     rightTeam: state.swap ? m.home : m.away,
-    leftLogo: state.swap ? state.logos.away : state.logos.home,
-    rightLogo: state.swap ? state.logos.home : state.logos.away,
+    leftLogo: state.swap ? awayCrest : homeCrest,
+    rightLogo: state.swap ? homeCrest : awayCrest,
     leftScore: state.swap ? m.awayScore : m.homeScore,
     rightScore: state.swap ? m.homeScore : m.awayScore,
   };
@@ -386,6 +441,22 @@ function drawScoreAndLabel() {
   ctx.restore();
 }
 
+function drawWatermark() {
+  ctx.save();
+  ctx.font = '600 16px "Montserrat"';
+  ctx.textAlign = "left";
+  ctx.textBaseline = "alphabetic";
+  ctx.fillStyle = "rgba(255,255,255,0.34)";
+  const tracking = 2.4;
+  let x = 54;
+  const y = H - 28;
+  for (const ch of WATERMARK) {
+    ctx.fillText(ch, x, y);
+    x += ctx.measureText(ch).width + tracking;
+  }
+  ctx.restore();
+}
+
 function render() {
   ctx.clearRect(0, 0, W, H);
   ctx.fillStyle = "#05100b";
@@ -401,6 +472,7 @@ function render() {
   drawOverlays();
   drawCrests();
   drawScoreAndLabel();
+  drawWatermark();
 }
 
 /* ------------------------------------------------------------------ */
@@ -623,24 +695,41 @@ function updateDownload() {
   els.download.disabled = !state.match;
 }
 
+function updateCrestUI() {
+  const show =
+    crestAltDiffers(state.logos.home, state.logosAlt.home) ||
+    crestAltDiffers(state.logos.away, state.logosAlt.away);
+  els.crestRow.hidden = !show;
+  for (const b of els.crestBtns) {
+    b.classList.toggle("active", b.dataset.crest === state.crestMode);
+  }
+}
+
 async function selectMatch(i) {
   state.matchIndex = i;
   state.match = state.matches[i];
   state.swap = false;
+  state.crestMode = "auto";
   state.logos = { home: null, away: null };
+  state.logosAlt = { home: null, away: null };
   const token = Symbol("logos");
   state.logoToken = token;
 
   updateMatchUI();
+  updateCrestUI();
   updateDownload();
   render();
 
-  const [homeImg, awayImg] = await Promise.all([
+  const [homeImg, awayImg, homeAlt, awayAlt] = await Promise.all([
     loadImageSafe(state.match.home.logo),
     loadImageSafe(state.match.away.logo),
+    loadImageSafe(state.match.home.logoAlt),
+    loadImageSafe(state.match.away.logoAlt),
   ]);
   if (state.logoToken !== token) return;
   state.logos = { home: homeImg, away: awayImg };
+  state.logosAlt = { home: homeAlt, away: awayAlt };
+  updateCrestUI();
   render();
 }
 
@@ -772,6 +861,14 @@ function bindEvents() {
   });
 
   els.download.addEventListener("click", download);
+
+  for (const b of els.crestBtns) {
+    b.addEventListener("click", () => {
+      state.crestMode = b.dataset.crest;
+      updateCrestUI();
+      render();
+    });
+  }
 
   els.fileInput.addEventListener("change", () => {
     const file = els.fileInput.files && els.fileInput.files[0];
