@@ -138,6 +138,58 @@ function smoothDraw(g, src, sw, sh, dw, dh) {
   g.drawImage(src, 0, 0, sw, sh, 0, 0, dw, dh);
 }
 
+// One unsharp pass on the brightness channel: blur it, then add back the difference.
+function sharpenPass(px, tw, th, rad, amount, thresh) {
+  const n = tw * th;
+  const div = rad * 2 + 1;
+  const lumaH = new Float32Array(n);
+  const row = new Float32Array(tw);
+  for (let y = 0; y < th; y++) {
+    const off = y * tw;
+    for (let x = 0; x < tw; x++) {
+      const i = (off + x) * 4;
+      row[x] = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
+    }
+    let sum = 0;
+    for (let x = -rad; x <= rad; x++) sum += row[x < 0 ? 0 : x >= tw ? tw - 1 : x];
+    for (let x = 0; x < tw; x++) {
+      lumaH[off + x] = sum / div;
+      const a = x - rad < 0 ? 0 : x - rad;
+      const b = x + rad + 1 >= tw ? tw - 1 : x + rad + 1;
+      sum += row[b] - row[a];
+    }
+  }
+  const col = new Float32Array(tw);
+  for (let k = -rad; k <= rad; k++) {
+    const yy = k < 0 ? 0 : k >= th ? th - 1 : k;
+    const off = yy * tw;
+    for (let x = 0; x < tw; x++) col[x] += lumaH[off + x];
+  }
+  for (let y = 0; y < th; y++) {
+    const off = y * tw;
+    for (let x = 0; x < tw; x++) {
+      const i = (off + x) * 4;
+      const orig = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
+      const blur = col[x] / div;
+      let d = orig - blur;
+      if (d > thresh) d -= thresh;
+      else if (d < -thresh) d += thresh;
+      else d = 0;
+      if (d !== 0 && orig > 1) {
+        const sc = Math.min(1.45, Math.max(0.65, 1 + (amount * d) / orig));
+        px[i] = px[i] * sc;
+        px[i + 1] = px[i + 1] * sc;
+        px[i + 2] = px[i + 2] * sc;
+      }
+    }
+    const yOut = Math.max(0, y - rad);
+    const yIn = Math.min(th - 1, y + rad + 1);
+    const oo = yOut * tw;
+    const ii = yIn * tw;
+    for (let x = 0; x < tw; x++) col[x] += lumaH[ii + x] - lumaH[oo + x];
+  }
+}
+
 // Upgrade an uploaded photo to 4K: smoother upscale, richer colour, sharper edges.
 function enhancePhoto(img) {
   const sw = img.naturalWidth || img.width;
@@ -187,72 +239,59 @@ function enhancePhoto(img) {
   const px = data.data;
   const n = tw * th;
 
-  // Colour: lift saturation (more on dull pixels), small contrast and brightness bump.
+  // Auto levels: find the dark and bright ends, then stretch the tones a little.
+  const hist = new Uint32Array(256);
   for (let i = 0; i < px.length; i += 4) {
-    const r = px[i];
-    const gg = px[i + 1];
-    const b = px[i + 2];
+    hist[Math.round(0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2])]++;
+  }
+  let lo = 0;
+  let hi = 255;
+  let acc = 0;
+  for (let v = 0; v < 256; v++) {
+    acc += hist[v];
+    if (acc >= n * 0.004) {
+      lo = v;
+      break;
+    }
+  }
+  acc = 0;
+  for (let v = 255; v >= 0; v--) {
+    acc += hist[v];
+    if (acc >= n * 0.004) {
+      hi = v;
+      break;
+    }
+  }
+  if (hi - lo < 24) {
+    lo = 0;
+    hi = 255;
+  }
+  const span = hi - lo;
+  const stretch = 0.65;
+
+  // Colour: stronger vibrance (more on dull pixels), contrast bump and a small lift.
+  for (let i = 0; i < px.length; i += 4) {
+    let r = px[i];
+    let gg = px[i + 1];
+    let b = px[i + 2];
+    if (span > 24) {
+      r += ((r - lo) * (255 / span) - r) * stretch;
+      gg += ((gg - lo) * (255 / span) - gg) * stretch;
+      b += ((b - lo) * (255 / span) - b) * stretch;
+    }
     const y = 0.299 * r + 0.587 * gg + 0.114 * b;
     const mx = Math.max(r, gg, b);
     const mn = Math.min(r, gg, b);
     const sat = mx > 0 ? (mx - mn) / mx : 0;
-    const k = 1.1 + 0.12 * (1 - sat);
-    px[i] = 128 + (y + (r - y) * k - 128) * 1.06 + 2;
-    px[i + 1] = 128 + (y + (gg - y) * k - 128) * 1.06 + 2;
-    px[i + 2] = 128 + (y + (b - y) * k - 128) * 1.06 + 2;
+    const k = 1.24 + 0.2 * (1 - sat);
+    px[i] = 128 + (y + (r - y) * k - 128) * 1.07 + 2;
+    px[i + 1] = 128 + (y + (gg - y) * k - 128) * 1.07 + 2;
+    px[i + 2] = 128 + (y + (b - y) * k - 128) * 1.07 + 2;
   }
 
-  // Sharpen: box-blur the brightness, then add back the difference (unsharp mask).
-  const rad = Math.max(1, Math.round(tw / 960));
-  const div = rad * 2 + 1;
-  const lumaH = new Float32Array(n);
-  const row = new Float32Array(tw);
-  for (let y = 0; y < th; y++) {
-    const off = y * tw;
-    for (let x = 0; x < tw; x++) {
-      const i = (off + x) * 4;
-      row[x] = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
-    }
-    let sum = 0;
-    for (let x = -rad; x <= rad; x++) sum += row[x < 0 ? 0 : x >= tw ? tw - 1 : x];
-    for (let x = 0; x < tw; x++) {
-      lumaH[off + x] = sum / div;
-      const a = x - rad < 0 ? 0 : x - rad;
-      const b = x + rad + 1 >= tw ? tw - 1 : x + rad + 1;
-      sum += row[b] - row[a];
-    }
-  }
-  const col = new Float32Array(tw);
-  for (let k = -rad; k <= rad; k++) {
-    const yy = k < 0 ? 0 : k >= th ? th - 1 : k;
-    const off = yy * tw;
-    for (let x = 0; x < tw; x++) col[x] += lumaH[off + x];
-  }
-  const amount = 0.8;
-  const thresh = 3;
-  for (let y = 0; y < th; y++) {
-    const off = y * tw;
-    for (let x = 0; x < tw; x++) {
-      const i = (off + x) * 4;
-      const orig = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
-      const blur = col[x] / div;
-      let d = orig - blur;
-      if (d > thresh) d -= thresh;
-      else if (d < -thresh) d += thresh;
-      else d = 0;
-      if (d !== 0 && orig > 1) {
-        const sc = Math.min(1.35, Math.max(0.7, 1 + (amount * d) / orig));
-        px[i] = px[i] * sc;
-        px[i + 1] = px[i + 1] * sc;
-        px[i + 2] = px[i + 2] * sc;
-      }
-    }
-    const yOut = Math.max(0, y - rad);
-    const yIn = Math.min(th - 1, y + rad + 1);
-    const oo = yOut * tw;
-    const ii = yIn * tw;
-    for (let x = 0; x < tw; x++) col[x] += lumaH[ii + x] - lumaH[oo + x];
-  }
+  // Sharpen: a fine pass for edges and a wide pass for local contrast (clarity).
+  sharpenPass(px, tw, th, Math.max(1, Math.round(tw / 1280)), 1.15, 2);
+  sharpenPass(px, tw, th, Math.max(6, Math.round(tw / 220)), 0.38, 1);
   g.putImageData(data, 0, 0);
   return out;
 }

@@ -262,17 +262,17 @@ function drawPhoto() {
 /* ------------------------------------------------------------------ */
 function drawOverlays() {
   // Soft shade at the top so the watermark and status text stay readable.
-  const tg = ctx.createLinearGradient(0, 0, 0, H * 0.2);
-  tg.addColorStop(0, "rgba(0,0,0,0.32)");
+  const tg = ctx.createLinearGradient(0, 0, 0, H * 0.16);
+  tg.addColorStop(0, "rgba(0,0,0,0.24)");
   tg.addColorStop(1, "rgba(0,0,0,0)");
   ctx.fillStyle = tg;
-  ctx.fillRect(0, 0, W, H * 0.2);
+  ctx.fillRect(0, 0, W, H * 0.16);
 
   // Vignette for photo backgrounds.
   if (state.bg.type === "photo") {
     const vg = ctx.createRadialGradient(W * 0.5, H * 0.42, Math.min(W, H) * 0.3, W * 0.5, H * 0.5, Math.max(W, H) * 0.78);
     vg.addColorStop(0, "rgba(0,0,0,0)");
-    vg.addColorStop(1, "rgba(0,0,0,0.36)");
+    vg.addColorStop(1, "rgba(0,0,0,0.22)");
     ctx.fillStyle = vg;
     ctx.fillRect(0, 0, W, H);
   }
