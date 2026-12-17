@@ -41,6 +41,13 @@
             <button type="button" class="seg-btn" data-crest="alt" title="Use the alternative colour crest">Alternative</button>
           </div>
         </div>
+        <div id="scorerRow" class="crest-row" hidden>
+          <span class="crest-label">Goal scorers</span>
+          <div class="seg" role="group" aria-label="Goal scorers">
+            <button type="button" class="seg-btn active" data-scorers="off">Off</button>
+            <button type="button" class="seg-btn" data-scorers="on">On</button>
+          </div>
+        </div>
         <div id="candidates" class="candidates"></div>
       </div>
 
@@ -79,6 +86,10 @@
           <div class="pos-picker">
             <span class="pos-title">Status text</span>
             <div class="pos-cells" data-pos="label" role="group" aria-label="Status text position"></div>
+          </div>
+          <div class="pos-picker" id="scorersPicker" hidden>
+            <span class="pos-title">Goal scorers</span>
+            <div class="pos-cells" data-pos="scorers" role="group" aria-label="Goal scorers position"></div>
           </div>
         </div>
       </div>

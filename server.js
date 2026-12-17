@@ -319,6 +319,7 @@ function buildMatch(ev) {
     id: String(ev.id || c.id || ""),
     kickoff: ev.date || c.date || "",
     league: ev.league?.name || "",
+    leagueSlug: ev.league?.slug || "",
     home: side(h),
     away: side(a),
     homeScore: upcoming ? null : scoreVal(h),
@@ -573,6 +574,64 @@ app.get("/api/resolve", async (req, res) => {
   } catch (e) {
     console.error("resolve failed:", e?.message || e);
     res.status(502).json({ error: "The football data service did not answer. Try again in a moment." });
+  }
+});
+
+/* ------------------------------------------------------------------ */
+/* Goal scorers, from the ESPN match summary                           */
+/* ------------------------------------------------------------------ */
+function scorerSuffix(type) {
+  const t = String(type || "").toLowerCase();
+  if (t.includes("own-goal")) return "OG";
+  if (t.startsWith("penalty")) return "pen";
+  return "";
+}
+
+function listScorers(keyEvents) {
+  const order = [];
+  const byKey = new Map();
+  for (const e of keyEvents || []) {
+    if (!e.scoringPlay || e.shootout) continue;
+    const typeText = `${e.type?.type || ""} ${e.type?.text || ""}`;
+    if (/disallow|cancel|no-goal/i.test(typeText)) continue;
+    const teamId = String(e.team?.id || "");
+    const name = e.participants?.[0]?.athlete?.displayName || "";
+    const minute = e.clock?.displayValue || "";
+    if (!teamId || !name) continue;
+    const suffix = scorerSuffix(e.type?.type);
+    const key = `${teamId}|${name}|${suffix}`;
+    let item = byKey.get(key);
+    if (!item) {
+      item = { teamId, name, minutes: [], suffix };
+      byKey.set(key, item);
+      order.push(item);
+    }
+    if (minute && !item.minutes.includes(minute)) item.minutes.push(minute);
+  }
+  return order;
+}
+
+app.get("/api/scorers", async (req, res) => {
+  const eventId = String(req.query.event || "");
+  const league = String(req.query.league || "");
+  if (!/^\d+$/.test(eventId) || !/^[a-z0-9._-]{2,40}$/i.test(league)) {
+    return res.status(400).json({ error: "Bad match id." });
+  }
+  try {
+    const url = `${ESPN}/apis/site/v2/sports/soccer/${encodeURIComponent(league)}/summary?event=${eventId}`;
+    const j = await getJson(url, 3 * 60_000);
+    const comp = j.header?.competitions?.[0] || {};
+    const homeId = String(comp.competitors?.find((c) => c.homeAway === "home")?.team?.id || "");
+    const awayId = String(comp.competitors?.find((c) => c.homeAway === "away")?.team?.id || "");
+    const strip = ({ teamId, ...rest }) => rest;
+    const items = listScorers(j.keyEvents);
+    res.json({
+      home: items.filter((x) => x.teamId === homeId).map(strip),
+      away: items.filter((x) => x.teamId === awayId).map(strip),
+    });
+  } catch (e) {
+    console.error("scorers failed:", e?.message || e);
+    res.status(502).json({ error: "Could not load goal scorers." });
   }
 });
 
