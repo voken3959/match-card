@@ -4,6 +4,7 @@ import crypto from "node:crypto";
 import net from "node:net";
 import tls from "node:tls";
 import express from "express";
+import { mountPremium } from "./premium.js";
 
 const CODE_TTL_MS = 10 * 60_000;
 const CODE_TTL_S = 600;
@@ -369,6 +370,14 @@ function makeCode() {
 /* ------------------------------------------------------------------ */
 /* Routes                                                              */
 /* ------------------------------------------------------------------ */
+export function sessionEmail(req) {
+  if (!ready()) return "";
+  const s = readToken(parseCookies(req)[SESSION_COOKIE]);
+  const age = s ? Date.now() - Number(s.iat || 0) : Infinity;
+  if (!s || !s.e || !(age >= 0 && age < SESSION_TTL_S * 1000)) return "";
+  return String(s.e);
+}
+
 export function mountAuth(app) {
   const router = express.Router();
   const json = express.json({ limit: "4kb" });
@@ -487,4 +496,5 @@ export function mountAuth(app) {
   });
 
   app.use("/api/auth", router);
+  mountPremium(app, sessionEmail);
 }
