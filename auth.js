@@ -1,4 +1,4 @@
-/* Match Card — email login: send a 6-digit code by email, verify it, keep a session. */
+/* FSRM — email login: send a 6-digit code by email, verify it, keep a session. */
 
 import crypto from "node:crypto";
 import express from "express";
@@ -120,7 +120,7 @@ async function kvIncr(key, ttlS) {
 function codeHtml(code) {
   return `<!doctype html><html><body style="margin:0;padding:24px;background:#f4f6f5;font-family:Arial,Helvetica,sans-serif;color:#14201a">
   <div style="max-width:420px;margin:0 auto;background:#ffffff;border-radius:14px;padding:28px 26px">
-    <p style="margin:0 0 4px;font-size:12px;letter-spacing:2px;text-transform:uppercase;color:#3f7a55">Match Card</p>
+    <p style="margin:0 0 4px;font-size:12px;letter-spacing:2px;text-transform:uppercase;color:#3f7a55">FSRM · Football Score Result Maker</p>
     <h1 style="margin:0 0 14px;font-size:22px">Your sign-in code</h1>
     <p style="margin:0 0 16px;font-size:15px;line-height:1.5">Type this code to sign in or create your account. It works for 10 minutes.</p>
     <div style="font-size:34px;font-weight:700;letter-spacing:10px;text-align:center;padding:14px 0 14px 10px;background:#eef7e2;border-radius:10px;color:#14201a">${code}</div>
@@ -145,10 +145,10 @@ async function sendCodeEmail(email, code) {
       accept: "application/json",
     },
     body: JSON.stringify({
-      sender: { name: env("MAIL_FROM_NAME") || "Match Card", email: from },
+      sender: { name: env("MAIL_FROM_NAME") || "FSRM", email: from },
       to: [{ email }],
-      subject: `${code} is your Match Card code`,
-      textContent: `Your Match Card sign-in code is ${code}. It works for 10 minutes. If you did not ask for this code, ignore this email.`,
+      subject: `${code} is your FSRM code`,
+      textContent: `Your FSRM sign-in code is ${code}. It works for 10 minutes. If you did not ask for this code, ignore this email.`,
       htmlContent: codeHtml(code),
     }),
     signal: AbortSignal.timeout(9000),

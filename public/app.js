@@ -4,7 +4,7 @@ const canvas = document.getElementById("card");
 const ctx = canvas.getContext("2d");
 const W = 1080;
 const H = 1350;
-const WATERMARK = "match-card-topaz.vercel.app";
+const WATERMARK = "fsrm-app.vercel.app";
 
 const els = {
   form: document.getElementById("resolve-form"),
