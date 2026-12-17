@@ -17,6 +17,9 @@ const els = {
   matchMeta: document.getElementById("matchMeta"),
   crestRow: document.getElementById("crestRow"),
   crestBtns: [...document.querySelectorAll("[data-crest]")],
+  scorerRow: document.getElementById("scorerRow"),
+  scorerBtns: [...document.querySelectorAll("[data-scorers]")],
+  scorersPicker: document.getElementById("scorersPicker"),
   posCells: [...document.querySelectorAll(".pos-cells")],
   swapBtn: document.getElementById("swapBtn"),
   candidates: document.getElementById("candidates"),
@@ -121,7 +124,9 @@ const state = {
   logos: { home: null, away: null },
   logosAlt: { home: null, away: null },
   crestMode: "auto",
-  layout: { badges: "tr", score: "bc", label: "bc" },
+  layout: { badges: "tr", score: "bc", label: "bc", scorers: "bc" },
+  showScorers: false,
+  scorers: null,
   logoToken: null,
   bg: { type: "theme", id: "night" },
   bgImg: null,
@@ -383,16 +388,16 @@ function cellY(cell) {
 
 function colMaxW(cell) {
   if (cell[1] === "c") return W - 160;
-  return 2 * (cellX(cell) - 40);
+  return 2 * Math.min(cellX(cell) - 40, W - 40 - cellX(cell));
 }
 
 // True when another part sits in the same row but a different column.
 function rowHasOtherColumn(cell) {
   const row = cell[0];
   const col = cell[1];
-  return [state.layout.badges, state.layout.score, state.layout.label].some(
-    (c) => c[0] === row && c[1] !== col
-  );
+  const cells = [state.layout.badges, state.layout.score, state.layout.label];
+  if (scorersShown()) cells.push(state.layout.scorers);
+  return cells.some((c) => c[0] === row && c[1] !== col);
 }
 
 let layoutBoxes = [];
@@ -428,6 +433,42 @@ function fitScore(scoreStr, maxW) {
     ctx.font = `400 ${size}px "Playfair Display"`;
   }
   return { size, width: ctx.measureText(scoreStr).width };
+}
+
+function scorerLines(list) {
+  return (list || [])
+    .filter((s) => s && s.name)
+    .map((s) => {
+      const mins = (s.minutes || []).filter(Boolean).join(", ");
+      const suffix = s.suffix ? ` (${s.suffix})` : "";
+      return `${s.name}${mins ? " " + mins : ""}${suffix}`;
+    });
+}
+
+function scorersShown() {
+  if (!state.match || !state.showScorers || !state.scorers) return false;
+  const home = state.scorers.home || [];
+  const away = state.scorers.away || [];
+  return home.length > 0 || away.length > 0;
+}
+
+function fitScorers(left, right, maxW) {
+  const gap = 36;
+  const colW = Math.max(60, (maxW - gap) / 2);
+  let fs = 24;
+  const widest = (size) => {
+    ctx.save();
+    ctx.font = `500 ${size}px "Montserrat"`;
+    let w = 0;
+    for (const t of left) w = Math.max(w, ctx.measureText(t).width);
+    for (const t of right) w = Math.max(w, ctx.measureText(t).width);
+    ctx.restore();
+    return w;
+  };
+  while (fs > 11 && widest(fs) > colW) fs -= 1;
+  const lines = Math.max(left.length, right.length, 1);
+  const lh = Math.round(fs * 1.35);
+  return { fs, lh, gap, colW, lines, height: lines * lh };
 }
 
 function freeSegments(lo, hi, blocks, pad) {
@@ -470,16 +511,31 @@ function computeLayout() {
     labelText = statusLabel(m);
   }
 
+  const scorersOn = scorersShown();
+  let leftScorers = [];
+  let rightScorers = [];
+  if (scorersOn) {
+    const home = scorerLines(state.scorers.home);
+    const away = scorerLines(state.scorers.away);
+    leftScorers = state.swap ? away : home;
+    rightScorers = state.swap ? home : away;
+  }
+  const hasScorers = scorersOn && (leftScorers.length > 0 || rightScorers.length > 0);
+
   const badgeCell = state.layout.badges;
   const scoreCell = state.layout.score;
   const labelCell = state.layout.label;
+  const scorersCell = state.layout.scorers;
   const partsIn = (cell) => ({
     badges: badgeCell === cell,
     score: scoreCell === cell,
     label: labelCell === cell,
+    scorers: hasScorers && scorersCell === cell,
   });
+  const countParts = (p) =>
+    (p.badges ? 1 : 0) + (p.score ? 1 : 0) + (p.label ? 1 : 0) + (p.scorers ? 1 : 0);
 
-  const out = { badge: null, score: null, label: null };
+  const out = { badge: null, score: null, label: null, scorers: null };
 
   const makeScore = (cell, cy, size, width) => {
     const cx = cellX(cell);
@@ -508,20 +564,154 @@ function computeLayout() {
     rightBox: { x: rightCx - box / 2, y: cy - box / 2, w: box, h: box },
   });
 
-  // 1. The score cell. It may also hold the badges and/or the status text.
+  const makeScorers = (cell, cx, cy, maxW, sc) => ({
+    cell, cx, cy, maxW, fs: sc.fs, lh: sc.lh, gap: sc.gap, height: sc.height,
+    left: leftScorers, right: rightScorers,
+    box: { x: cx - maxW / 2, y: cy - sc.height / 2, w: maxW, h: sc.height },
+  });
+
+  // Stack all parts of one cell from top to bottom.
+  const stackCell = (cell, parts, maxW) => {
+    const cx = cellX(cell);
+    const cy = cellY(cell);
+    const gap = 18;
+    const maxH = 370;
+    const crestGap = 20;
+    const n = countParts(parts);
+
+    let box = parts.badges ? Math.min(164, (maxW - crestGap) / 2) : 0;
+    let size = 0;
+    let scoreW = 0;
+    if (parts.score) {
+      const f = fitScore(scoreStr, maxW);
+      size = f.size;
+      scoreW = f.width;
+    }
+    const lab = parts.label ? fitLabel(labelText, maxW) : null;
+    const sc = parts.scorers ? fitScorers(leftScorers, rightScorers, maxW) : null;
+
+    const heightOf = () =>
+      (parts.badges ? box : 0) +
+      (parts.score ? size * 0.76 : 0) +
+      (parts.label ? lab.fs * 1.2 : 0) +
+      (parts.scorers ? sc.height : 0) +
+      gap * Math.max(0, n - 1);
+    let totalH = heightOf();
+    let guard = 0;
+    while (totalH > maxH && guard++ < 500) {
+      if (parts.score && size > 100) {
+        size -= 2;
+        ctx.font = `400 ${size}px "Playfair Display"`;
+        scoreW = ctx.measureText(scoreStr).width;
+      } else if (parts.scorers && sc.fs > 11) {
+        sc.fs -= 1;
+        sc.lh = Math.round(sc.fs * 1.35);
+        sc.height = sc.lines * sc.lh;
+      } else if (parts.label && lab.fs > 14) {
+        lab.fs -= 1;
+        lab.tr = Math.max(2, lab.tr * 0.97);
+        lab.width = measureLabelWidth(labelText, lab.fs, lab.tr);
+      } else if (parts.badges && box > 60) {
+        box -= 2;
+      } else {
+        break;
+      }
+      totalH = heightOf();
+    }
+
+    let top = cy - totalH / 2;
+    top = Math.max(40, Math.min(H - 40 - totalH, top));
+    let y = top;
+    const badgeCy = parts.badges ? y + box / 2 : 0;
+    if (parts.badges) y += box + gap;
+    const scoreCy = parts.score ? y + (size * 0.76) / 2 : 0;
+    if (parts.score) y += size * 0.76 + gap;
+    const labelCy = parts.label ? y + (lab.fs * 1.2) / 2 : 0;
+    if (parts.label) y += lab.fs * 1.2 + gap;
+    const scorersCy = parts.scorers ? y + sc.height / 2 : 0;
+
+    if (parts.score) out.score = makeScore(cell, scoreCy, size, scoreW);
+    if (parts.label) out.label = makeLabel(cell, cx, labelCy, lab.fs, lab.tr, lab.width);
+    if (parts.scorers) out.scorers = makeScorers(cell, cx, scorersCy, maxW, sc);
+
+    if (parts.badges) {
+      let leftCx;
+      let rightCx;
+      let bounds = null;
+      if (parts.score && out.score && out.score.leftDigitCx != null) {
+        bounds = [cx - maxW / 2, cx + maxW / 2];
+      } else if (!parts.score && cell[0] !== scoreCell[0] && out.score && out.score.leftDigitCx != null) {
+        bounds = [40, W - 40];
+      }
+      if (bounds && out.score) {
+        const minCx = bounds[0] + box / 2;
+        const maxCx = bounds[1] - box / 2;
+        leftCx = Math.max(minCx, Math.min(maxCx, out.score.leftDigitCx));
+        rightCx = Math.max(minCx, Math.min(maxCx, out.score.rightDigitCx));
+      } else {
+        leftCx = cx - (box + crestGap) / 2;
+        rightCx = cx + (box + crestGap) / 2;
+      }
+      if (rightCx - leftCx < box + 12) {
+        const mid = (leftCx + rightCx) / 2;
+        leftCx = mid - (box + 12) / 2;
+        rightCx = mid + (box + 12) / 2;
+      }
+      out.badge = makeBadge(cell, badgeCy, box, crestGap, leftCx, rightCx);
+    }
+  };
+
+  // Keep a single part clear of the crests when they share a row.
+  const avoidCrests = (cell, cx0, maxW, minW = 180) => {
+    if (!out.badge || out.badge.cell[0] !== cell[0]) return { cx: cx0, maxW };
+    const pad = 16;
+    const blocks = [out.badge.leftBox, out.badge.rightBox];
+    const zoneL = Math.max(40, cx0 - maxW / 2);
+    const zoneR = Math.min(W - 40, cx0 + maxW / 2);
+    const segs = freeSegments(zoneL, zoneR, blocks, pad);
+    let pick = null;
+    for (const [a, c] of segs) {
+      if (a <= cx0 && cx0 <= c) {
+        pick = [a, c];
+        break;
+      }
+    }
+    if (!pick && segs.length) {
+      let bestD = Infinity;
+      for (const [a, c] of segs) {
+        const d = cx0 < a ? a - cx0 : cx0 - c;
+        if (d < bestD) {
+          bestD = d;
+          pick = [a, c];
+        }
+      }
+    }
+    if (!pick || pick[1] - pick[0] < minW) {
+      const rowSegs = freeSegments(40, W - 40, blocks, pad);
+      let widest = null;
+      for (const [a, c] of rowSegs) {
+        if (!widest || c - a > widest[1] - widest[0]) widest = [a, c];
+      }
+      if (widest) pick = widest;
+    }
+    if (!pick) return { cx: cx0, maxW };
+    return { cx: (pick[0] + pick[1]) / 2, maxW: pick[1] - pick[0] };
+  };
+
+  // 1. The score cell. It may also hold the badges, status text and/or scorers.
   {
     const cell = scoreCell;
     const parts = partsIn(cell);
     const maxW = rowHasOtherColumn(cell) ? 296 : colMaxW(cell);
     const cx = cellX(cell);
     const cy = cellY(cell);
-    const n = (parts.badges ? 1 : 0) + 1 + (parts.label ? 1 : 0);
+    const n = countParts(parts);
 
     if (n === 1) {
       const f = fitScore(scoreStr, maxW);
       out.score = makeScore(cell, cy, f.size, f.width);
-    } else if (!parts.badges) {
-      // Score and status text: keep the classic stack.
+    } else if (n === 2 && parts.label && !parts.badges && !parts.scorers) {
+      // Score and status text only: keep the classic stack.
       const f = fitScore(scoreStr, maxW);
       const lab = fitLabel(labelText, maxW);
       let scoreCy = cy - 70;
@@ -538,65 +728,7 @@ function computeLayout() {
       out.score = makeScore(cell, scoreCy, f.size, f.width);
       out.label = makeLabel(cell, cx, labelCy, lab.fs, lab.tr, lab.width);
     } else {
-      // Badges, score and maybe the status text: stack them in one cell.
-      const gap = 18;
-      const maxH = 370;
-      const crestGap = 20;
-      let box = Math.min(164, (maxW - crestGap) / 2);
-      const f = fitScore(scoreStr, maxW);
-      let size = f.size;
-      let scoreW = f.width;
-      const lab = parts.label ? fitLabel(labelText, maxW) : null;
-
-      const heightOf = () => box + size * 0.76 + (lab ? lab.fs * 1.2 : 0) + gap * (n - 1);
-      let totalH = heightOf();
-      if (totalH > maxH) {
-        size = Math.max(100, size - Math.ceil((totalH - maxH) / 0.76));
-        ctx.font = `400 ${size}px "Playfair Display"`;
-        scoreW = ctx.measureText(scoreStr).width;
-        totalH = heightOf();
-      }
-      if (totalH > maxH && lab) {
-        lab.fs = Math.max(14, lab.fs - Math.ceil((totalH - maxH) / 1.2));
-        lab.tr = Math.max(2, lab.tr * (lab.fs / 31));
-        lab.width = measureLabelWidth(labelText, lab.fs, lab.tr);
-        totalH = heightOf();
-      }
-      if (totalH > maxH) {
-        box = Math.max(60, box - Math.ceil(totalH - maxH));
-        totalH = heightOf();
-      }
-
-      let top = cy - totalH / 2;
-      top = Math.max(40, Math.min(H - 40 - totalH, top));
-      let y = top;
-      const badgeCy = y + box / 2;
-      y += box + gap;
-      const scoreCy = y + (size * 0.76) / 2;
-      y += size * 0.76 + gap;
-      const labelCy = y + (lab ? (lab.fs * 1.2) / 2 : 0);
-
-      out.score = makeScore(cell, scoreCy, size, scoreW);
-      if (lab) out.label = makeLabel(cell, cx, labelCy, lab.fs, lab.tr, lab.width);
-
-      // Crests sit over the goal numbers, kept inside the cell's width.
-      let leftCx;
-      let rightCx;
-      if (out.score.leftDigitCx != null) {
-        const minCx = cx - maxW / 2 + box / 2;
-        const maxCx = cx + maxW / 2 - box / 2;
-        leftCx = Math.max(minCx, Math.min(maxCx, out.score.leftDigitCx));
-        rightCx = Math.max(minCx, Math.min(maxCx, out.score.rightDigitCx));
-      } else {
-        leftCx = cx - (box + crestGap) / 2;
-        rightCx = cx + (box + crestGap) / 2;
-      }
-      if (rightCx - leftCx < box + 12) {
-        const mid = (leftCx + rightCx) / 2;
-        leftCx = mid - (box + 12) / 2;
-        rightCx = mid + (box + 12) / 2;
-      }
-      out.badge = makeBadge(cell, badgeCy, box, crestGap, leftCx, rightCx);
+      stackCell(cell, parts, maxW);
     }
   }
 
@@ -604,51 +736,38 @@ function computeLayout() {
   if (badgeCell !== scoreCell) {
     const cell = badgeCell;
     const parts = partsIn(cell);
-    const maxW = rowHasOtherColumn(cell) ? 296 : colMaxW(cell);
+    const shared = rowHasOtherColumn(cell);
+    const maxW = shared ? 296 : colMaxW(cell);
     const cx = cellX(cell);
     const cy = cellY(cell);
-    const shared = rowHasOtherColumn(cell);
-    const box = shared ? 138 : 164;
-    const gap = shared ? 20 : 30;
 
-    // Badges above or below the score: sit each crest over its team's goals.
-    const aligned = cell[0] !== scoreCell[0] && out.score.leftDigitCx != null;
-    let leftCx;
-    let rightCx;
-    if (aligned) {
-      leftCx = out.score.leftDigitCx;
-      rightCx = out.score.rightDigitCx;
-      const minCx = 40 + box / 2;
-      const maxCx = W - 40 - box / 2;
-      leftCx = Math.max(minCx, Math.min(maxCx, leftCx));
-      rightCx = Math.max(minCx, Math.min(maxCx, rightCx));
-      if (rightCx - leftCx < box + 12) {
-        const mid = (leftCx + rightCx) / 2;
-        leftCx = mid - (box + 12) / 2;
-        rightCx = mid + (box + 12) / 2;
+    if (countParts(parts) === 1) {
+      const box = shared ? 138 : 164;
+      const gap = shared ? 20 : 30;
+
+      // Badges above or below the score: sit each crest over its team's goals.
+      const aligned = cell[0] !== scoreCell[0] && out.score.leftDigitCx != null;
+      let leftCx;
+      let rightCx;
+      if (aligned) {
+        leftCx = out.score.leftDigitCx;
+        rightCx = out.score.rightDigitCx;
+        const minCx = 40 + box / 2;
+        const maxCx = W - 40 - box / 2;
+        leftCx = Math.max(minCx, Math.min(maxCx, leftCx));
+        rightCx = Math.max(minCx, Math.min(maxCx, rightCx));
+        if (rightCx - leftCx < box + 12) {
+          const mid = (leftCx + rightCx) / 2;
+          leftCx = mid - (box + 12) / 2;
+          rightCx = mid + (box + 12) / 2;
+        }
+      } else {
+        leftCx = cx - (box + gap) / 2;
+        rightCx = cx + (box + gap) / 2;
       }
-    } else {
-      leftCx = cx - (box + gap) / 2;
-      rightCx = cx + (box + gap) / 2;
-    }
-
-    if (!parts.label) {
       out.badge = makeBadge(cell, cy, box, gap, leftCx, rightCx);
     } else {
-      // Badges and status text in one cell: crests on top, text below.
-      const lab = fitLabel(labelText, maxW);
-      const totalH = box + 18 + lab.fs * 1.2;
-      let top = cy - totalH / 2;
-      top = Math.max(40, Math.min(H - 40 - totalH, top));
-      const badgeCy = top + box / 2;
-      const labelCy = top + box + 18 + (lab.fs * 1.2) / 2;
-      out.badge = makeBadge(cell, badgeCy, box, gap, leftCx, rightCx);
-      let labelCx = cx;
-      if (aligned) {
-        labelCx = (leftCx + rightCx) / 2;
-        labelCx = Math.max(40 + lab.width / 2, Math.min(W - 40 - lab.width / 2, labelCx));
-      }
-      out.label = makeLabel(cell, labelCx, labelCy, lab.fs, lab.tr, lab.width);
+      stackCell(cell, parts, maxW);
     }
   }
 
@@ -657,49 +776,26 @@ function computeLayout() {
     const cell = labelCell;
     const cx0 = cellX(cell);
     const cy = cellY(cell);
-    let maxW = rowHasOtherColumn(cell) ? 296 : colMaxW(cell);
-    let cx = cx0;
-
-    // Keep the text clear of the crests when they share a row.
-    if (out.badge && out.badge.cell[0] === cell[0]) {
-      const pad = 16;
-      const blocks = [out.badge.leftBox, out.badge.rightBox];
-      const zoneL = Math.max(40, cx0 - maxW / 2);
-      const zoneR = Math.min(W - 40, cx0 + maxW / 2);
-      const segs = freeSegments(zoneL, zoneR, blocks, pad);
-      let pick = null;
-      for (const [a, c] of segs) {
-        if (a <= cx0 && cx0 <= c) {
-          pick = [a, c];
-          break;
-        }
-      }
-      if (!pick && segs.length) {
-        let bestD = Infinity;
-        for (const [a, c] of segs) {
-          const d = cx0 < a ? a - cx0 : cx0 - c;
-          if (d < bestD) {
-            bestD = d;
-            pick = [a, c];
-          }
-        }
-      }
-      if (!pick || pick[1] - pick[0] < 180) {
-        const rowSegs = freeSegments(40, W - 40, blocks, pad);
-        let widest = null;
-        for (const [a, c] of rowSegs) {
-          if (!widest || c - a > widest[1] - widest[0]) widest = [a, c];
-        }
-        if (widest) pick = widest;
-      }
-      if (pick) {
-        cx = (pick[0] + pick[1]) / 2;
-        maxW = pick[1] - pick[0];
-      }
+    const maxW = rowHasOtherColumn(cell) ? 296 : colMaxW(cell);
+    const parts = partsIn(cell);
+    if (countParts(parts) === 1) {
+      const spot = avoidCrests(cell, cx0, maxW);
+      const lab = fitLabel(labelText, spot.maxW);
+      out.label = makeLabel(cell, spot.cx, cy, lab.fs, lab.tr, lab.width);
+    } else {
+      stackCell(cell, parts, maxW);
     }
+  }
 
-    const lab = fitLabel(labelText, maxW);
-    out.label = makeLabel(cell, cx, cy, lab.fs, lab.tr, lab.width);
+  // 4. The scorers cell, when it is not shared with the other parts.
+  if (hasScorers && scorersCell !== scoreCell && scorersCell !== badgeCell && scorersCell !== labelCell) {
+    const cell = scorersCell;
+    const cx0 = cellX(cell);
+    const cy = cellY(cell);
+    const maxW = rowHasOtherColumn(cell) ? 296 : colMaxW(cell);
+    const spot = avoidCrests(cell, cx0, maxW, 420);
+    const sc = fitScorers(leftScorers, rightScorers, spot.maxW);
+    out.scorers = makeScorers(cell, spot.cx, cy, spot.maxW, sc);
   }
 
   return out;
@@ -763,6 +859,32 @@ function drawLabel(label) {
   drawTracked(label.label, label.cx, label.baseline, label.tr, `500 ${label.fs}px "Montserrat"`);
   ctx.restore();
   layoutBoxes.push(label.box);
+}
+
+function drawScorers(scorers) {
+  if (!scorers) return;
+  const { cx, maxW, fs, lh, gap, left, right } = scorers;
+  const totalH = scorers.height;
+  const top = scorers.cy - totalH / 2;
+  const colW = (maxW - gap) / 2;
+  const leftCx = cx - maxW / 2 + colW / 2;
+  const rightCx = cx + maxW / 2 - colW / 2;
+  ctx.save();
+  ctx.font = `500 ${fs}px "Montserrat"`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "alphabetic";
+  ctx.fillStyle = "rgba(255,255,255,0.88)";
+  ctx.shadowColor = "rgba(0,0,0,0.5)";
+  ctx.shadowBlur = 14;
+  ctx.shadowOffsetY = 3;
+  for (let i = 0; i < left.length; i++) {
+    ctx.fillText(left[i], leftCx, top + i * lh + fs * 1.02);
+  }
+  for (let i = 0; i < right.length; i++) {
+    ctx.fillText(right[i], rightCx, top + i * lh + fs * 1.02);
+  }
+  ctx.restore();
+  layoutBoxes.push(scorers.box);
 }
 
 function drawWatermark() {
@@ -839,6 +961,7 @@ function render() {
   drawCrests(layout.badge);
   drawScore(layout.score);
   drawLabel(layout.label);
+  drawScorers(layout.scorers);
   drawWatermark();
 }
 
@@ -877,486 +1000,22 @@ function shortDate(iso) {
   return d.toLocaleDateString(undefined, { day: "numeric", month: "short" });
 }
 
-function setStatus(kind, message) {
-  const el = els.status;
-  el.className = "status";
-  el.innerHTML = "";
-  if (kind === "loading") {
-    const sp = document.createElement("span");
-    sp.className = "spinner";
-    sp.setAttribute("aria-hidden", "true");
-    el.append(sp, document.createTextNode(message || "Finding the match…"));
-  } else if (kind === "error") {
-    el.classList.add("error");
-    el.textContent = message || "Something went wrong. Try again.";
-  }
-}
-
-/* ------------------------------------------------------------------ */
-/* Background picker                                                   */
-/* ------------------------------------------------------------------ */
-function renderBgGrid() {
-  els.bgGrid.innerHTML = "";
-
-  const makeTile = (name, selected, fill, onPick, extraClass = "") => {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = "bg-tile" + (selected ? " selected" : "") + (extraClass ? " " + extraClass : "");
-    b.title = name;
-    const thumb = document.createElement("span");
-    thumb.className = "bg-thumb";
-    fill(thumb);
-    const cap = document.createElement("span");
-    cap.className = "bg-name";
-    cap.textContent = name;
-    b.append(thumb, cap);
-    b.addEventListener("click", onPick);
-    els.bgGrid.append(b);
-  };
-
-  for (const t of THEMES) {
-    makeTile(
-      t.name,
-      state.bg.type === "theme" && state.bg.id === t.id,
-      (el) => {
-        const c = document.createElement("canvas");
-        c.width = 128;
-        c.height = 160;
-        drawTheme(c.getContext("2d"), 128, 160, t);
-        el.append(c);
-      },
-      () => chooseBg({ type: "theme", id: t.id })
-    );
-  }
-
-  for (const p of state.photos) {
-    makeTile(
-      p.name,
-      state.bg.type === "photo" && state.bg.id === p.id,
-      (el) => {
-        const im = document.createElement("img");
-        im.src = p.src;
-        im.alt = "";
-        el.append(im);
-      },
-      () => chooseBg({ type: "photo", id: p.id, name: p.name, src: p.src })
-    );
-  }
-
-  if (state.upload) {
-    makeTile(
-      "Your photo",
-      state.bg.type === "photo" && state.bg.id === "upload",
-      (el) => {
-        const im = document.createElement("img");
-        im.src = state.upload.src;
-        im.alt = "";
-        el.append(im);
-      },
-      () => chooseBg({ type: "photo", id: "upload", name: "Your photo", src: state.upload.src })
-    );
-  }
-
-  const up = document.createElement("button");
-  up.type = "button";
-  up.className = "bg-tile upload";
-  up.title = "Upload your own photo";
-  const upThumb = document.createElement("span");
-  upThumb.className = "bg-thumb";
-  upThumb.textContent = "+";
-  const upCap = document.createElement("span");
-  upCap.className = "bg-name";
-  upCap.textContent = "Upload photo";
-  up.append(upThumb, upCap);
-  up.addEventListener("click", () => els.fileInput.click());
-  els.bgGrid.append(up);
-}
-
-async function chooseBg(bg) {
-  state.bg = { ...bg };
-  state.pan = { x: 0, y: 0 };
-  state.zoom = 1;
-  els.zoom.value = "100";
-
-  if (bg.type === "photo") {
-    state.bgImg = await loadImageSafe(bg.src);
-    if (!state.bgImg) setStatus("error", "That photo could not be loaded. Try another file.");
-  } else {
-    state.bgImg = null;
-  }
-
-  els.photoCtl.hidden = state.bg.type !== "photo";
-  canvas.classList.toggle("can-drag", state.bg.type === "photo" && !!state.bgImg);
-  renderBgGrid();
-  render();
-}
-
-async function onFile(file) {
-  if (!file) return;
-  if (!file.type.startsWith("image/")) {
-    setStatus("error", "That file is not an image. Choose a JPG or PNG photo.");
-    return;
-  }
-  if (file.size > 25 * 1024 * 1024) {
-    setStatus("error", "That photo is too large. Use a file under 25 MB.");
-    return;
-  }
-  let src;
-  try {
-    src = await new Promise((resolve, reject) => {
-      const r = new FileReader();
-      r.onload = () => resolve(r.result);
-      r.onerror = () => reject(new Error("read failed"));
-      r.readAsDataURL(file);
-    });
-  } catch {
-    setStatus("error", "Could not read that file. Try another photo.");
-    return;
-  }
-  const img = await loadImageSafe(src);
-  if (!img) {
-    setStatus("error", "Could not open that image. Try another photo.");
-    return;
-  }
-  state.upload = { src };
-  setStatus("ok", "");
-  await chooseBg({ type: "photo", id: "upload", name: "Your photo", src });
-}
-
-/* ------------------------------------------------------------------ */
-/* Match UI                                                            */
-/* ------------------------------------------------------------------ */
-function updateMatchUI() {
-  const m = state.match;
-  if (!m) {
-    els.matchBox.hidden = true;
-    return;
-  }
-  els.matchBox.hidden = false;
-  const hasScore = m.homeScore != null && m.awayScore != null;
-  els.matchTitle.textContent = hasScore
-    ? `${m.home.name} ${m.homeScore} – ${m.awayScore} ${m.away.name}`
-    : `${m.home.name} vs ${m.away.name}`;
-  els.matchMeta.textContent = [m.league, fmtDateTime(m.kickoff)].filter(Boolean).join(" · ");
-
-  els.candidates.innerHTML = "";
-  if (state.matches.length > 1) {
-    state.matches.forEach((cand, i) => {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.className = "cand" + (i === state.matchIndex ? " active" : "");
-      const sc =
-        cand.homeScore != null && cand.awayScore != null ? `${cand.homeScore}–${cand.awayScore}` : "vs";
-      const extra = cand.statusKind === "live" ? "LIVE" : "";
-      b.textContent = [shortDate(cand.kickoff), sc, cand.league || "", extra].filter(Boolean).join(" · ");
-      b.title = `${cand.home.name} vs ${cand.away.name}`;
-      b.addEventListener("click", () => {
-        if (i !== state.matchIndex) selectMatch(i);
-      });
-      els.candidates.append(b);
-    });
-  }
-}
-
-function updateDownload() {
-  els.download.disabled = !state.match;
-}
-
-function updateCrestUI() {
-  const show =
-    crestAltDiffers(state.logos.home, state.logosAlt.home) ||
-    crestAltDiffers(state.logos.away, state.logosAlt.away);
-  els.crestRow.hidden = !show;
-  for (const b of els.crestBtns) {
-    b.classList.toggle("active", b.dataset.crest === state.crestMode);
-  }
-}
-
-async function selectMatch(i) {
-  state.matchIndex = i;
-  state.match = state.matches[i];
-  state.swap = false;
-  state.crestMode = "auto";
-  state.logos = { home: null, away: null };
-  state.logosAlt = { home: null, away: null };
-  const token = Symbol("logos");
-  state.logoToken = token;
-
-  updateMatchUI();
-  updateCrestUI();
-  updateDownload();
-  render();
-
-  const [homeImg, awayImg, homeAlt, awayAlt] = await Promise.all([
-    loadImageSafe(state.match.home.logo),
-    loadImageSafe(state.match.away.logo),
-    loadImageSafe(state.match.home.logoAlt),
-    loadImageSafe(state.match.away.logoAlt),
-  ]);
-  if (state.logoToken !== token) return;
-  state.logos = { home: homeImg, away: awayImg };
-  state.logosAlt = { home: homeAlt, away: awayAlt };
-  updateCrestUI();
-  render();
-}
-
-let resolveSeq = 0;
-
-async function resolve(raw) {
-  const query = String(raw || "").trim();
-  if (!query) {
-    setStatus("error", "Paste a match link, or type a fixture like 'Arsenal vs Liverpool'.");
-    return;
-  }
-  const seq = ++resolveSeq;
-  setStatus("loading", "Finding the match…");
-  els.go.disabled = true;
-
-  try {
-    const res = await fetch(`/api/resolve?q=${encodeURIComponent(query)}`);
-    let data = {};
-    try {
-      data = await res.json();
-    } catch {}
-    if (seq !== resolveSeq) return;
-    if (!res.ok) {
-      setStatus("error", data.error || "Could not find that match. Check the link and try again.");
-      return;
-    }
-    const matches = Array.isArray(data.matches) ? data.matches : [];
-    if (!matches.length) {
-      setStatus("error", "No matches found for that input.");
-      return;
-    }
-    state.matches = matches;
-    await selectMatch(0);
-    if (seq !== resolveSeq) return;
-    setStatus("ok", "");
-    const url = new URL(location.href);
-    url.searchParams.set("q", query);
-    history.replaceState(null, "", url);
-  } catch {
-    if (seq !== resolveSeq) return;
-    setStatus("error", "Could not reach the server. Check your connection and try again.");
-  } finally {
-    if (seq === resolveSeq) els.go.disabled = false;
-  }
-}
-
-/* ------------------------------------------------------------------ */
-/* Download                                                            */
-/* ------------------------------------------------------------------ */
-function fileName() {
-  const m = state.match;
-  const clean = (s) =>
-    String(s || "")
-      .toLowerCase()
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "");
-  if (m.homeScore != null && m.awayScore != null) {
-    return `${clean(m.home.name)}-${m.homeScore}-${m.awayScore}-${clean(m.away.name)}.png`;
-  }
-  return `${clean(m.home.name)}-vs-${clean(m.away.name)}.png`;
-}
-
-function download() {
-  if (!state.match) return;
-  render();
-  canvas.toBlob((blob) => {
-    if (!blob) {
-      setStatus("error", "Could not make the PNG. Try again.");
-      return;
-    }
-    const a = document.createElement("a");
-    const url = URL.createObjectURL(blob);
-    a.href = url;
-    a.download = fileName();
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 6000);
-  }, "image/png");
-}
-
-/* ------------------------------------------------------------------ */
-/* Samples                                                             */
-/* ------------------------------------------------------------------ */
-const SAMPLES = [
-  {
-    tag: "SofaScore link",
-    label: "Arsenal vs Coventry City",
-    q: "https://sofascore.com/football/match/arsenal-coventry-city/lsR#id:16363633",
-  },
-  { tag: "Type it", label: "Juventus vs Monza", q: "Juventus vs Monza" },
-  { tag: "Type it", label: "Barcelona vs Real Madrid", q: "Barcelona vs Real Madrid" },
-];
-
-function buildSamples() {
-  els.samples.innerHTML = "";
-  for (const s of SAMPLES) {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = "chip";
-    b.title = s.q;
-    const tag = document.createElement("span");
-    tag.className = "chip-tag";
-    tag.textContent = s.tag;
-    b.append(tag, document.createTextNode(s.label));
-    b.addEventListener("click", () => {
-      els.q.value = s.q;
-      resolve(s.q);
-    });
-    els.samples.append(b);
-  }
-}
-
-/* ------------------------------------------------------------------ */
-/* Layout pickers                                                      */
-/* ------------------------------------------------------------------ */
-function updatePosUI() {
-  for (const box of els.posCells) {
-    const key = box.dataset.pos;
-    for (const b of box.children) {
-      b.classList.toggle("active", b.dataset.cell === state.layout[key]);
-    }
-  }
-}
-
-function buildPosPickers() {
-  for (const box of els.posCells) {
-    const key = box.dataset.pos;
-    box.innerHTML = "";
-    for (const cell of CELLS) {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.className = "pos-cell";
-      b.dataset.cell = cell;
-      b.title = CELL_NAMES[cell];
-      b.setAttribute("aria-label", `${box.getAttribute("aria-label")}: ${CELL_NAMES[cell]}`);
-      b.addEventListener("click", () => {
-        state.layout[key] = cell;
-        updatePosUI();
-        render();
-      });
-      box.append(b);
-    }
-  }
-  updatePosUI();
-}
-
-/* ------------------------------------------------------------------ */
-/* Events                                                              */
-/* ------------------------------------------------------------------ */
-function bindEvents() {
-  els.form.addEventListener("submit", (e) => {
-    e.preventDefault();
-    resolve(els.q.value);
-  });
-
-  els.swapBtn.addEventListener("click", () => {
-    if (!state.match) return;
-    state.swap = !state.swap;
-    render();
-  });
-
-  els.download.addEventListener("click", download);
-
-  for (const b of els.crestBtns) {
-    b.addEventListener("click", () => {
-      state.crestMode = b.dataset.crest;
-      updateCrestUI();
-      render();
-    });
-  }
-
-  els.fileInput.addEventListener("change", () => {
-    const file = els.fileInput.files && els.fileInput.files[0];
-    els.fileInput.value = "";
-    if (file) onFile(file);
-  });
-
-  els.zoom.addEventListener("input", () => {
-    state.zoom = Math.max(1, Number(els.zoom.value) / 100 || 1);
-    clampPan();
-    render();
-  });
-
-  els.resetPhoto.addEventListener("click", () => {
-    state.zoom = 1;
-    state.pan = { x: 0, y: 0 };
-    els.zoom.value = "100";
-    clampPan();
-    render();
-  });
-}
-
-let drag = null;
-
-function bindCanvasPan() {
-  canvas.addEventListener("pointerdown", (e) => {
-    if (state.bg.type !== "photo" || !state.bgImg) return;
-    e.preventDefault();
-    try {
-      canvas.setPointerCapture(e.pointerId);
-    } catch {}
-    drag = {
-      id: e.pointerId,
-      startX: e.clientX,
-      startY: e.clientY,
-      panX: state.pan.x,
-      panY: state.pan.y,
-    };
-    canvas.classList.add("dragging");
-  });
-
-  canvas.addEventListener("pointermove", (e) => {
-    if (!drag || e.pointerId !== drag.id) return;
-    const rect = canvas.getBoundingClientRect();
-    const k = W / (rect.width || W);
-    state.pan.x = drag.panX + (e.clientX - drag.startX) * k;
-    state.pan.y = drag.panY + (e.clientY - drag.startY) * k;
-    clampPan();
-    render();
-  });
-
-  const end = (e) => {
-    if (!drag || e.pointerId !== drag.id) return;
-    drag = null;
-    canvas.classList.remove("dragging");
-  };
-  canvas.addEventListener("pointerup", end);
-  canvas.addEventListener("pointercancel", end);
-}
-
-/* ------------------------------------------------------------------ */
-/* Start                                                               */
-/* ------------------------------------------------------------------ */
-async function init() {
-  await FONTS_READY;
-  buildSamples();
-  buildPosPickers();
-  bindEvents();
-  bindCanvasPan();
-
-  try {
-    const res = await fetch("/backgrounds/backgrounds.json");
-    if (res.ok) {
-      const list = await res.json();
-      if (Array.isArray(list)) state.photos = list.filter((p) => p && p.src);
-    }
-  } catch {}
-
-  els.photoCtl.hidden = true;
-  renderBgGrid();
-  render();
-
-  const q = new URLSearchParams(location.search).get("q");
-  if (q) {
-    els.q.value = q;
-    resolve(q);
-  }
-}
-
-init();
+export {
+  canvas,
+  W,
+  els,
+  state,
+  THEMES,
+  FONTS_READY,
+  drawTheme,
+  loadImageSafe,
+  fmtDate,
+  fmtTime,
+  fmtDateTime,
+  shortDate,
+  crestAltDiffers,
+  clampPan,
+  render,
+  CELLS,
+  CELL_NAMES,
+};
