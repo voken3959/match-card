@@ -41,7 +41,6 @@
       <div id="matchBox" class="match-box" hidden>
         <div class="match-line">
           <span id="matchTitle" class="match-title"></span>
-          <button type="button" id="swapBtn" class="btn ghost small" title="Put the other team on the left">⇄ Swap sides</button>
         </div>
         <div id="matchMeta" class="match-meta"></div>
         <div id="crestRow" class="crest-row" hidden>
@@ -74,33 +73,8 @@
             <input id="zoom" type="range" min="100" max="260" value="100" step="2">
           </label>
           <div class="photo-row">
-            <span class="hint">Drag the photo on the card to move it.</span>
-            <button type="button" id="resetPhoto" class="btn ghost small">Reset photo</button>
-          </div>
-        </div>
-      </div>
-
-      <div class="controls">
-        <div class="control-head">
-          <h2>Layout</h2>
-          <span class="hint">Pick where each part sits</span>
-        </div>
-        <div class="layout-row">
-          <div class="pos-picker">
-            <span class="pos-title">Badges</span>
-            <div class="pos-cells" data-pos="badges" role="group" aria-label="Badges position"></div>
-          </div>
-          <div class="pos-picker">
-            <span class="pos-title">Score</span>
-            <div class="pos-cells" data-pos="score" role="group" aria-label="Score position"></div>
-          </div>
-          <div class="pos-picker">
-            <span class="pos-title">Status text</span>
-            <div class="pos-cells" data-pos="label" role="group" aria-label="Status text position"></div>
-          </div>
-          <div class="pos-picker" id="scorersPicker" hidden>
-            <span class="pos-title">Goal scorers</span>
-            <div class="pos-cells" data-pos="scorers" role="group" aria-label="Goal scorers position"></div>
+            <span class="hint">Zoom to fit the photo.</span>
+            <button type="button" id="resetPhoto" class="btn ghost small">Reset zoom</button>
           </div>
         </div>
       </div>
