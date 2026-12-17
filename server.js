@@ -131,6 +131,13 @@ function pickLogo(obj) {
   );
 }
 
+// ESPN's "dark" logo is a light version of the crest for dark backgrounds.
+function pickLogoAlt(obj) {
+  const logos = obj?.logos || [];
+  const dark = logos.find((l) => (Array.isArray(l.rel) ? l.rel.includes("dark") : l.rel === "dark"));
+  return dark?.href || "";
+}
+
 async function searchTeamsV3(query) {
   const j = await getJson(
     `${ESPN}/apis/common/v3/search?query=${encodeURIComponent(query)}&limit=10`
@@ -144,6 +151,7 @@ async function searchTeamsV3(query) {
       abbr: it.abbreviation || "",
       leagueSlug: it.defaultLeagueSlug || (typeof it.league === "string" ? it.league : "") || "",
       logo: pickLogo(it),
+      logoAlt: pickLogoAlt(it),
     }));
 }
 
@@ -163,6 +171,7 @@ async function searchTeamsV2(query) {
       abbr: "",
       leagueSlug: it.defaultLeagueSlug || "",
       logo: pickLogo({ logo: it.image?.default, id: m[1] }),
+      logoAlt: "",
     });
   }
   return out;
@@ -303,6 +312,7 @@ function buildMatch(ev) {
     short: s.team?.shortDisplayName || s.team?.displayName || "",
     abbr: s.team?.abbreviation || "",
     logo: pickLogo(s.team),
+    logoAlt: pickLogoAlt(s.team),
   });
 
   return {
@@ -486,8 +496,8 @@ function decorate(match) {
   return {
     ...match,
     logo: undefined,
-    home: { ...match.home, logo: proxiedLogo(match.home.logo) },
-    away: { ...match.away, logo: proxiedLogo(match.away.logo) },
+    home: { ...match.home, logo: proxiedLogo(match.home.logo), logoAlt: proxiedLogo(match.home.logoAlt) },
+    away: { ...match.away, logo: proxiedLogo(match.away.logo), logoAlt: proxiedLogo(match.away.logoAlt) },
   };
 }
 

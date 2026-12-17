@@ -33,6 +33,14 @@
           <button type="button" id="swapBtn" class="btn ghost small" title="Put the other team on the left">⇄ Swap sides</button>
         </div>
         <div id="matchMeta" class="match-meta"></div>
+        <div id="crestRow" class="crest-row" hidden>
+          <span class="crest-label">Crest colour</span>
+          <div class="seg" role="group" aria-label="Crest colour">
+            <button type="button" class="seg-btn active" data-crest="auto" title="Pick the crest that shows best">Auto</button>
+            <button type="button" class="seg-btn" data-crest="original" title="Use the club's normal crest">Original</button>
+            <button type="button" class="seg-btn" data-crest="alt" title="Use the alternative colour crest">Alternative</button>
+          </div>
+        </div>
         <div id="candidates" class="candidates"></div>
       </div>
 
