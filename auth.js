@@ -399,11 +399,8 @@ export function mountAuth(app) {
     try {
       await sendCodeEmail(email, code);
     } catch (e) {
-      const why = String(e?.message || e).slice(0, 240);
-      console.error("auth email failed:", why);
-      const fail = { error: "Could not send the email. Try again in a moment." };
-      if (req.query.debug === "1") fail.debug = why;
-      return send(res, 502, fail);
+      console.error("auth email failed:", e?.message || e);
+      return send(res, 502, { error: "Could not send the email. Try again in a moment." });
     }
 
     const exp = Date.now() + CODE_TTL_MS;
