@@ -1,6 +1,7 @@
 import express from "express";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { mountAuth } from "./auth.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3001;
@@ -11,6 +12,7 @@ const ESPN = "https://site.web.api.espn.com";
 const app = express();
 app.disable("x-powered-by");
 app.use(express.static(path.join(__dirname, "public"), { extensions: ["html"] }));
+mountAuth(app);
 
 /* ------------------------------------------------------------------ */
 /* Small TTL cache with in-flight de-duplication                       */

@@ -510,6 +510,182 @@ function bindCanvasPan() {
 }
 
 /* ------------------------------------------------------------------ */
+/* Account: email code sign in / sign up                               */
+/* ------------------------------------------------------------------ */
+const auth = {
+  dialog: document.getElementById("authDialog"),
+  form: document.getElementById("authForm"),
+  close: document.getElementById("authClose"),
+  stepEmail: document.getElementById("authStepEmail"),
+  stepCode: document.getElementById("authStepCode"),
+  email: document.getElementById("authEmail"),
+  send: document.getElementById("authSend"),
+  sentTo: document.getElementById("authSentTo"),
+  code: document.getElementById("authCode"),
+  verify: document.getElementById("authVerify"),
+  resend: document.getElementById("authResend"),
+  back: document.getElementById("authBack"),
+  msg: document.getElementById("authMsg"),
+  signInBtn: document.getElementById("signInBtn"),
+  signOutBtn: document.getElementById("signOutBtn"),
+  emailLabel: document.getElementById("accountEmail"),
+};
+
+let authUser = null;
+let authBusy = false;
+let authEmail = "";
+
+function authMessage(kind, text) {
+  auth.msg.className = "auth-msg" + (kind ? " " + kind : "");
+  auth.msg.textContent = text || "";
+}
+
+function authShowStep(step) {
+  auth.stepEmail.hidden = step !== "email";
+  auth.stepCode.hidden = step !== "code";
+  authMessage("", "");
+}
+
+function authSetBusy(busy) {
+  authBusy = busy;
+  auth.send.disabled = busy;
+  auth.verify.disabled = busy;
+  auth.resend.disabled = busy;
+  auth.back.disabled = busy;
+}
+
+function authSetUser(email) {
+  authUser = email || null;
+  auth.signInBtn.hidden = !!authUser;
+  auth.signOutBtn.hidden = !authUser;
+  auth.emailLabel.hidden = !authUser;
+  auth.emailLabel.textContent = authUser || "";
+  auth.emailLabel.title = authUser || "";
+}
+
+async function authPost(url, body) {
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body || {}),
+  });
+  let data = {};
+  try {
+    data = await res.json();
+  } catch {}
+  return { ok: res.ok, data };
+}
+
+async function authSendCode(email, isResend) {
+  if (authBusy) return;
+  authSetBusy(true);
+  authMessage("info", isResend ? "Sending a new code…" : "Sending the code…");
+  try {
+    const { ok, data } = await authPost("/api/auth/request-code", { email });
+    if (!ok) {
+      authMessage("error", data.error || "Could not send the code. Try again in a moment.");
+      return;
+    }
+    authEmail = data.email || email;
+    auth.sentTo.textContent = authEmail;
+    auth.code.value = "";
+    authShowStep("code");
+    if (isResend) authMessage("ok", "We sent a new code. Check your inbox.");
+    auth.code.focus();
+  } catch {
+    authMessage("error", "Could not reach the server. Check your connection and try again.");
+  } finally {
+    authSetBusy(false);
+  }
+}
+
+async function authVerifyCode() {
+  if (authBusy) return;
+  const code = auth.code.value.replace(/\D/g, "");
+  if (code.length !== 6) {
+    authMessage("error", "Type the 6-digit code from the email.");
+    auth.code.focus();
+    return;
+  }
+  authSetBusy(true);
+  authMessage("info", "Checking the code…");
+  try {
+    const { ok, data } = await authPost("/api/auth/verify-code", { email: authEmail, code });
+    if (!ok) {
+      authMessage("error", data.error || "Could not check the code. Try again in a moment.");
+      return;
+    }
+    authSetUser(data.user?.email || authEmail);
+    auth.dialog.close();
+  } catch {
+    authMessage("error", "Could not reach the server. Check your connection and try again.");
+  } finally {
+    authSetBusy(false);
+  }
+}
+
+async function authSignOut() {
+  if (auth.signOutBtn.disabled) return;
+  auth.signOutBtn.disabled = true;
+  try {
+    await authPost("/api/auth/sign-out", {});
+  } catch {}
+  auth.signOutBtn.disabled = false;
+  authSetUser(null);
+}
+
+async function initAuth() {
+  if (!auth.dialog) return;
+
+  auth.signInBtn.addEventListener("click", () => {
+    authShowStep("email");
+    if (typeof auth.dialog.showModal === "function") auth.dialog.showModal();
+    else auth.dialog.setAttribute("open", "");
+    auth.email.focus();
+    auth.email.select();
+  });
+  auth.close.addEventListener("click", () => auth.dialog.close());
+  auth.dialog.addEventListener("click", (e) => {
+    if (e.target === auth.dialog) auth.dialog.close();
+  });
+
+  auth.form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    if (auth.stepCode.hidden) {
+      const email = auth.email.value.trim();
+      if (!email) {
+        authMessage("error", "Type your email address.");
+        auth.email.focus();
+        return;
+      }
+      authSendCode(email, false);
+    } else {
+      authVerifyCode();
+    }
+  });
+
+  auth.resend.addEventListener("click", () => authSendCode(authEmail, true));
+  auth.back.addEventListener("click", () => {
+    authShowStep("email");
+    auth.email.focus();
+    auth.email.select();
+  });
+  auth.code.addEventListener("input", () => {
+    const digits = auth.code.value.replace(/\D/g, "").slice(0, 6);
+    if (digits !== auth.code.value) auth.code.value = digits;
+  });
+  auth.signOutBtn.addEventListener("click", authSignOut);
+
+  try {
+    const res = await fetch("/api/auth/me");
+    if (res.ok) {
+      const data = await res.json();
+      if (data.user?.email) authSetUser(data.user.email);
+    }
+  } catch {}
+}
+
+/* ------------------------------------------------------------------ */
 /* Start                                                               */
 /* ------------------------------------------------------------------ */
 async function init() {
@@ -518,6 +694,7 @@ async function init() {
   buildPosPickers();
   bindEvents();
   bindCanvasPan();
+  initAuth();
 
   try {
     const res = await fetch("/backgrounds/backgrounds.json");
