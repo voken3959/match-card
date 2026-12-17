@@ -1,17 +1,27 @@
-/* FSRM — email login: send a 6-digit code by email, verify it, keep a session. */
+/* FSRM — email login: send a code through your own mailbox (SMTP), verify it, keep a signed-in cookie. */
 
 import crypto from "node:crypto";
+import net from "node:net";
+import tls from "node:tls";
 import express from "express";
 
 const CODE_TTL_MS = 10 * 60_000;
+const CODE_TTL_S = 600;
 const RESEND_COOLDOWN_S = 45;
 const MAX_TRIES = 5;
-const EMAIL_LIMIT = 5; // codes per email per hour
-const IP_LIMIT = 20; // codes per IP per hour
+const EMAIL_LIMIT = 5; // codes per email per 15 minutes (best effort, per server instance)
+const EMAIL_WINDOW_MS = 15 * 60_000;
+const IP_LIMIT = 20; // codes per IP per hour (best effort, per server instance)
+const IP_WINDOW_MS = 60 * 60_000;
 const SESSION_TTL_S = 30 * 24 * 3600; // 30 days
-const COOKIE = "mc_session";
+const OTP_COOKIE = "mc_otp";
+const TRY_COOKIE = "mc_try";
+const COOL_COOKIE = "mc_cool";
+const SESSION_COOKIE = "mc_session";
 const EMAIL_RX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const NOT_READY = "Email login is not set up yet. Try again later.";
+const DEV_SECRET = "fsrm-local-dev-secret";
+const EHLO_NAME = "fsrm-app.vercel.app";
 
 const isProd = () => process.env.NODE_ENV === "production";
 
@@ -19,151 +29,245 @@ function env(name) {
   return String(process.env[name] || "").trim();
 }
 
+function smtp() {
+  const user = env("SMTP_USER");
+  const pass = env("SMTP_PASS");
+  const host = env("SMTP_HOST") || "smtp.gmail.com";
+  const port = Number(env("SMTP_PORT")) || 465;
+  const secure = env("SMTP_SECURE") ? env("SMTP_SECURE") === "true" : port === 465;
+  return { user, pass, host, port, secure, from: user, name: env("MAIL_FROM_NAME") || "FSRM" };
+}
+
 function emailReady() {
-  return Boolean(env("BREVO_API_KEY") && env("MAIL_FROM"));
+  const c = smtp();
+  return Boolean(c.user && c.pass);
 }
 
-function upstash() {
-  return {
-    url: env("UPSTASH_REDIS_REST_URL").replace(/\/+$/, ""),
-    token: env("UPSTASH_REDIS_REST_TOKEN"),
-  };
+// The login cookies are signed with AUTH_SECRET, or with the mail password when
+// AUTH_SECRET is not set, so no extra setting is needed.
+function secret() {
+  return env("AUTH_SECRET") || env("SMTP_PASS") || (isProd() ? "" : DEV_SECRET);
 }
 
-function storeReady() {
-  const { url, token } = upstash();
-  return Boolean(url && token);
-}
-
-// In production both the email sender and the shared store must be set.
-// In local dev the code is logged to the console and kept in memory.
 function ready() {
-  return isProd() ? emailReady() && storeReady() : true;
+  return isProd() ? emailReady() && secret().length >= 12 : true;
 }
 
 function logNotReady() {
   const missing = [];
-  if (!env("BREVO_API_KEY")) missing.push("BREVO_API_KEY");
-  if (!env("MAIL_FROM")) missing.push("MAIL_FROM");
-  if (!env("UPSTASH_REDIS_REST_URL")) missing.push("UPSTASH_REDIS_REST_URL");
-  if (!env("UPSTASH_REDIS_REST_TOKEN")) missing.push("UPSTASH_REDIS_REST_TOKEN");
+  if (!env("SMTP_USER")) missing.push("SMTP_USER");
+  if (!env("SMTP_PASS")) missing.push("SMTP_PASS");
   console.error("auth not configured, missing:", missing.join(", "));
 }
 
 /* ------------------------------------------------------------------ */
-/* Key-value store: Upstash Redis over REST, or memory for local dev    */
+/* Small SMTP client (implicit TLS on 465, STARTTLS on 587)             */
 /* ------------------------------------------------------------------ */
-const mem = (globalThis.__mcAuthMem ||= new Map());
+function smtpReader(socket) {
+  let buf = "";
+  let lines = [];
+  const queue = [];
+  const waiters = [];
+  let failure = null;
 
-function memGet(key) {
-  const e = mem.get(key);
-  if (!e) return null;
-  if (e.exp && e.exp <= Date.now()) {
-    mem.delete(key);
-    return null;
-  }
-  return e.v;
+  const fail = (err) => {
+    if (failure) return;
+    failure = err || new Error("SMTP connection closed");
+    while (waiters.length) waiters.shift().reject(failure);
+  };
+  const onData = (chunk) => {
+    buf += chunk.toString("utf8");
+    let i;
+    while ((i = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, i).replace(/\r$/, "");
+      buf = buf.slice(i + 1);
+      lines.push(line);
+      if (/^\d{3}(?: |$)/.test(line)) {
+        const reply = { code: Number(line.slice(0, 3)), text: lines.join(" ") };
+        lines = [];
+        const w = waiters.shift();
+        if (w) w.resolve(reply);
+        else queue.push(reply);
+      }
+    }
+  };
+  const onErr = (e) => fail(e);
+  const onClose = () => fail(new Error("SMTP connection closed"));
+  socket.on("data", onData);
+  socket.on("error", onErr);
+  socket.on("close", onClose);
+
+  return {
+    next() {
+      if (queue.length) return Promise.resolve(queue.shift());
+      if (failure) return Promise.reject(failure);
+      return new Promise((resolve, reject) => waiters.push({ resolve, reject }));
+    },
+    detach() {
+      socket.removeListener("data", onData);
+      socket.removeListener("error", onErr);
+      socket.removeListener("close", onClose);
+    },
+  };
 }
 
-async function upstashCall(cmd, args) {
-  const { url, token } = upstash();
-  const path = [cmd, ...args.map((a) => encodeURIComponent(String(a)))].join("/");
-  const r = await fetch(`${url}/${path}`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${token}` },
-    signal: AbortSignal.timeout(8000),
+function tlsName(host) {
+  // SNI must be a host name, not an IP address (RFC 6066).
+  return net.isIP(host) ? {} : { servername: host };
+}
+
+function openSocket(host, port, secure) {
+  return new Promise((resolve, reject) => {
+    const s = secure
+      ? tls.connect({ host, port, ...tlsName(host) }, () => resolve(s))
+      : net.connect({ host, port }, () => resolve(s));
+    s.once("error", reject);
+    s.setTimeout(15000, () => s.destroy(new Error("SMTP timeout")));
   });
-  if (!r.ok) throw new Error(`store ${cmd} HTTP ${r.status}`);
-  const j = await r.json();
-  if (j.error) throw new Error(`store ${cmd}: ${j.error}`);
-  return j.result;
 }
 
-async function kvGet(key) {
-  if (!storeReady()) return memGet(key);
-  const v = await upstashCall("get", [key]);
-  return v == null ? null : String(v);
+function encodeWord(s) {
+  return `=?UTF-8?B?${Buffer.from(String(s), "utf8").toString("base64")}?=`;
 }
 
-async function kvSet(key, value, ttlS) {
-  if (!storeReady()) {
-    mem.set(key, { v: String(value), exp: ttlS ? Date.now() + ttlS * 1000 : 0 });
-    return;
+function wrapB64(s) {
+  return Buffer.from(String(s), "utf8")
+    .toString("base64")
+    .replace(/.{1,76}/g, "$&\r\n")
+    .replace(/\r\n$/, "");
+}
+
+async function smtpSend({ host, port, secure, user, pass, from, fromName, to, subject, text, html }) {
+  let socket = await openSocket(host, port, secure);
+  let reader = smtpReader(socket);
+
+  const expect = async (...codes) => {
+    const rep = await reader.next();
+    if (!codes.includes(rep.code)) throw new Error(`SMTP ${rep.code}: ${rep.text.slice(0, 180)}`);
+    return rep;
+  };
+  const say = (line) => socket.write(line + "\r\n");
+
+  try {
+    await expect(220);
+    say(`EHLO ${EHLO_NAME}`);
+    let rep = await expect(250);
+    if (!secure) {
+      if (!/STARTTLS/i.test(rep.text)) throw new Error("SMTP server does not offer STARTTLS");
+      say("STARTTLS");
+      await expect(220);
+      reader.detach();
+      const plain = socket;
+      socket = await new Promise((resolve, reject) => {
+        const t = tls.connect({ socket: plain, ...tlsName(host) }, () => resolve(t));
+        t.once("error", reject);
+      });
+      reader = smtpReader(socket);
+      say(`EHLO ${EHLO_NAME}`);
+      await expect(250);
+    }
+
+    say("AUTH LOGIN");
+    await expect(334);
+    say(Buffer.from(user, "utf8").toString("base64"));
+    await expect(334);
+    say(Buffer.from(pass, "utf8").toString("base64"));
+    await expect(235);
+
+    say(`MAIL FROM:<${from}>`);
+    await expect(250);
+    say(`RCPT TO:<${to}>`);
+    await expect(250, 251);
+    say("DATA");
+    await expect(354);
+
+    const domain = String(from).split("@")[1] || "localhost";
+    const boundary = "fsrm-" + crypto.randomBytes(12).toString("hex");
+    const headers = [
+      `From: ${fromName ? encodeWord(fromName) + " " : ""}<${from}>`,
+      `To: <${to}>`,
+      `Subject: ${encodeWord(subject)}`,
+      `Date: ${new Date().toUTCString()}`,
+      `Message-ID: <${crypto.randomBytes(12).toString("hex")}@${domain}>`,
+      "MIME-Version: 1.0",
+      `Content-Type: multipart/alternative; boundary="${boundary}"`,
+    ];
+    const body = [
+      `--${boundary}`,
+      'Content-Type: text/plain; charset="UTF-8"',
+      "Content-Transfer-Encoding: base64",
+      "",
+      wrapB64(text),
+      `--${boundary}`,
+      'Content-Type: text/html; charset="UTF-8"',
+      "Content-Transfer-Encoding: base64",
+      "",
+      wrapB64(html),
+      `--${boundary}--`,
+    ].join("\r\n");
+    const message = headers.join("\r\n") + "\r\n\r\n" + body;
+    const stuffed = message
+      .split("\r\n")
+      .map((l) => (l.startsWith(".") ? "." + l : l))
+      .join("\r\n");
+    socket.write(stuffed + "\r\n.\r\n");
+    await expect(250);
+    say("QUIT");
+    await reader.next().catch(() => {});
+  } finally {
+    try {
+      reader.detach();
+    } catch {}
+    try {
+      socket.end();
+    } catch {}
   }
-  if (ttlS) await upstashCall("set", [key, value, "EX", ttlS]);
-  else await upstashCall("set", [key, value]);
-}
-
-async function kvDel(key) {
-  if (!storeReady()) {
-    mem.delete(key);
-    return;
-  }
-  await upstashCall("del", [key]);
-}
-
-async function kvIncr(key, ttlS) {
-  if (!storeReady()) {
-    const prev = mem.get(key);
-    const cur = Number(memGet(key) || 0) + 1;
-    mem.set(key, { v: String(cur), exp: prev && prev.exp ? prev.exp : Date.now() + ttlS * 1000 });
-    return cur;
-  }
-  const n = Number(await upstashCall("incr", [key]));
-  if (n === 1) await upstashCall("expire", [key, ttlS]);
-  return n;
 }
 
 /* ------------------------------------------------------------------ */
-/* Code email (Brevo API)                                              */
+/* Code email                                                          */
 /* ------------------------------------------------------------------ */
 function codeHtml(code) {
+  const spaced = [...code].join(" ");
   return `<!doctype html><html><body style="margin:0;padding:24px;background:#f4f6f5;font-family:Arial,Helvetica,sans-serif;color:#14201a">
   <div style="max-width:420px;margin:0 auto;background:#ffffff;border-radius:14px;padding:28px 26px">
     <p style="margin:0 0 4px;font-size:12px;letter-spacing:2px;text-transform:uppercase;color:#3f7a55">FSRM · Football Score Result Maker</p>
     <h1 style="margin:0 0 14px;font-size:22px">Your sign-in code</h1>
     <p style="margin:0 0 16px;font-size:15px;line-height:1.5">Type this code to sign in or create your account. It works for 10 minutes.</p>
-    <div style="font-size:34px;font-weight:700;letter-spacing:10px;text-align:center;padding:14px 0 14px 10px;background:#eef7e2;border-radius:10px;color:#14201a">${code}</div>
+    <div style="font-size:32px;font-weight:700;letter-spacing:4px;text-align:center;padding:14px 0;background:#eef7e2;border-radius:10px;color:#14201a">${spaced}</div>
     <p style="margin:16px 0 0;font-size:13px;line-height:1.5;color:#6b7a72">If you did not ask for this code, ignore this email. Nobody can sign in without the code.</p>
   </div>
 </body></html>`;
 }
 
 async function sendCodeEmail(email, code) {
-  const key = env("BREVO_API_KEY");
-  const from = env("MAIL_FROM");
-  if (!key || !from) {
+  const c = smtp();
+  if (!c.user || !c.pass) {
     if (isProd()) throw new Error("email is not configured");
     console.log(`[auth] dev code for ${email}: ${code}`);
     return;
   }
-  const r = await fetch("https://api.brevo.com/v3/smtp/email", {
-    method: "POST",
-    headers: {
-      "api-key": key,
-      "content-type": "application/json",
-      accept: "application/json",
-    },
-    body: JSON.stringify({
-      sender: { name: env("MAIL_FROM_NAME") || "FSRM", email: from },
-      to: [{ email }],
-      subject: `${code} is your FSRM code`,
-      textContent: `Your FSRM sign-in code is ${code}. It works for 10 minutes. If you did not ask for this code, ignore this email.`,
-      htmlContent: codeHtml(code),
-    }),
-    signal: AbortSignal.timeout(9000),
+  const host = c.host.toLowerCase();
+  // Gmail shows app passwords in groups of four letters; the spaces are not part of it.
+  const pass = host.endsWith("gmail.com") ? c.pass.replace(/\s+/g, "") : c.pass;
+  const text = `Your FSRM sign-in code is ${code}. It works for 10 minutes. If you did not ask for this code, ignore this email.`;
+  await smtpSend({
+    host: c.host,
+    port: c.port,
+    secure: c.secure,
+    user: c.user,
+    pass,
+    from: c.from,
+    fromName: c.name,
+    to: email,
+    subject: `${code} is your FSRM code`,
+    text,
+    html: codeHtml(code),
   });
-  if (!r.ok) {
-    let msg = "";
-    try {
-      msg = (await r.json())?.message || "";
-    } catch {}
-    throw new Error(`Brevo HTTP ${r.status}${msg ? ": " + msg : ""}`);
-  }
 }
 
 /* ------------------------------------------------------------------ */
-/* Small helpers                                                       */
+/* Cookies: signed with HMAC so the server does not need a database     */
 /* ------------------------------------------------------------------ */
 function cleanEmail(v) {
   return String(v || "").trim().toLowerCase();
@@ -173,14 +277,37 @@ function validEmail(email) {
   return email.length >= 5 && email.length <= 254 && EMAIL_RX.test(email);
 }
 
-function hashCode(salt, code) {
-  return crypto.createHash("sha256").update(`${salt}:${code}`).digest("hex");
+function sign(value) {
+  return crypto.createHmac("sha256", secret()).update(value).digest("base64url");
 }
 
-function safeEqualHex(a, b) {
+function safeEqual(a, b) {
   const x = Buffer.from(String(a), "utf8");
   const y = Buffer.from(String(b), "utf8");
   return x.length === y.length && crypto.timingSafeEqual(x, y);
+}
+
+function makeToken(obj) {
+  const p = Buffer.from(JSON.stringify(obj), "utf8").toString("base64url");
+  return `${p}.${sign(p)}`;
+}
+
+function readToken(token) {
+  if (!token) return null;
+  const i = token.indexOf(".");
+  if (i < 1) return null;
+  const p = token.slice(0, i);
+  const s = token.slice(i + 1);
+  if (!safeEqual(s, sign(p))) return null;
+  try {
+    return JSON.parse(Buffer.from(p, "base64url").toString("utf8"));
+  } catch {
+    return null;
+  }
+}
+
+function otpSig(payloadB64, code) {
+  return crypto.createHmac("sha256", secret()).update(`otp|${payloadB64}|${code}`).digest("base64url");
 }
 
 function parseCookies(req) {
@@ -197,27 +324,46 @@ function parseCookies(req) {
   return out;
 }
 
-function sessionCookie(req, token, maxAge) {
+function setCookie(res, req, name, value, maxAge) {
   const proto = String(req.headers["x-forwarded-proto"] || "").split(",")[0].trim();
   const secure = isProd() || proto === "https";
-  return `${COOKIE}=${token || ""}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${
-    secure ? "; Secure" : ""
-  }`;
+  res.append(
+    "Set-Cookie",
+    `${name}=${value || ""}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure ? "; Secure" : ""}`
+  );
 }
 
-function tokenKey(token) {
-  return "auth:sess:" + crypto.createHash("sha256").update(token).digest("hex");
-}
-
-function ipKey(req) {
-  const xf = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
-  const ip = xf || req.socket?.remoteAddress || "unknown";
-  return "auth:rlip:" + crypto.createHash("sha256").update(ip).digest("hex").slice(0, 16);
+function clearOtp(res, req) {
+  setCookie(res, req, OTP_COOKIE, "", 0);
+  setCookie(res, req, TRY_COOKIE, "", 0);
 }
 
 function send(res, code, body) {
   res.set("Cache-Control", "no-store");
   res.status(code).json(body);
+}
+
+/* ------------------------------------------------------------------ */
+/* Small in-memory limit on how many codes one person can ask for       */
+/* ------------------------------------------------------------------ */
+const rl = (globalThis.__fsrmAuthRl ||= new Map());
+
+function hitLimit(key, limit, windowMs) {
+  const now = Date.now();
+  const arr = (rl.get(key) || []).filter((t) => now - t < windowMs);
+  arr.push(now);
+  rl.set(key, arr);
+  if (rl.size > 5000) rl.clear();
+  return arr.length > limit;
+}
+
+function ipOf(req) {
+  const xf = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
+  return xf || req.socket?.remoteAddress || "unknown";
+}
+
+function makeCode() {
+  return String(crypto.randomInt(0, 100_000_000)).padStart(8, "0");
 }
 
 /* ------------------------------------------------------------------ */
@@ -236,47 +382,36 @@ export function mountAuth(app) {
     const email = cleanEmail(req.body?.email);
     if (!validEmail(email)) return send(res, 400, { error: "Type a valid email address." });
 
-    try {
-      if (await kvGet("auth:cool:" + email)) {
-        return send(res, 429, {
-          error: `A code was just sent. Wait ${RESEND_COOLDOWN_S} seconds, then try again.`,
-        });
-      }
-      const nEmail = await kvIncr("auth:rl:email:" + email, 3600);
-      const nIp = await kvIncr(ipKey(req), 3600);
-      if (nEmail > EMAIL_LIMIT) {
-        return send(res, 429, { error: "Too many codes for this email. Try again in an hour." });
-      }
-      if (nIp > IP_LIMIT) {
-        return send(res, 429, { error: "Too many requests. Try again in a little while." });
-      }
-
-      const code = String(crypto.randomInt(0, 1_000_000)).padStart(6, "0");
-      const salt = crypto.randomBytes(8).toString("hex");
-      const record = JSON.stringify({
-        salt,
-        hash: hashCode(salt, code),
-        attempts: 0,
-        exp: Date.now() + CODE_TTL_MS,
-      });
-
-      try {
-        await sendCodeEmail(email, code);
-      } catch (e) {
-        console.error("auth email failed:", e?.message || e);
-        return send(res, 502, { error: "Could not send the email. Try again in a moment." });
-      }
-
-      await kvSet("auth:code:" + email, record, Math.ceil(CODE_TTL_MS / 1000));
-      await kvSet("auth:cool:" + email, "1", RESEND_COOLDOWN_S);
-
-      const body = { ok: true, email, expiresIn: Math.ceil(CODE_TTL_MS / 1000) };
-      if (!emailReady() && !isProd()) body.devCode = code;
-      send(res, 200, body);
-    } catch (e) {
-      console.error("request-code failed:", e?.message || e);
-      send(res, 502, { error: "Could not send the code right now. Try again in a moment." });
+    const cookies = parseCookies(req);
+    const cool = readToken(cookies[COOL_COOKIE]);
+    if (cool && Number(cool.x) > Date.now()) {
+      const wait = Math.max(1, Math.ceil((Number(cool.x) - Date.now()) / 1000));
+      return send(res, 429, { error: `A code was just sent. Wait ${wait} seconds, then try again.` });
     }
+    if (hitLimit("ip:" + ipOf(req), IP_LIMIT, IP_WINDOW_MS)) {
+      return send(res, 429, { error: "Too many requests. Try again in a little while." });
+    }
+    if (hitLimit("em:" + email, EMAIL_LIMIT, EMAIL_WINDOW_MS)) {
+      return send(res, 429, { error: "Too many codes for this email. Try again in a little while." });
+    }
+
+    const code = makeCode();
+    try {
+      await sendCodeEmail(email, code);
+    } catch (e) {
+      console.error("auth email failed:", e?.message || e);
+      return send(res, 502, { error: "Could not send the email. Try again in a moment." });
+    }
+
+    const exp = Date.now() + CODE_TTL_MS;
+    const pB64 = Buffer.from(JSON.stringify({ e: email, x: exp }), "utf8").toString("base64url");
+    setCookie(res, req, OTP_COOKIE, `${pB64}.${otpSig(pB64, code)}`, CODE_TTL_S);
+    setCookie(res, req, TRY_COOKIE, makeToken({ e: email, n: 0, x: exp }), CODE_TTL_S);
+    setCookie(res, req, COOL_COOKIE, makeToken({ x: Date.now() + RESEND_COOLDOWN_S * 1000 }), RESEND_COOLDOWN_S);
+
+    const body = { ok: true, email, expiresIn: CODE_TTL_S };
+    if (!emailReady() && !isProd()) body.devCode = code;
+    send(res, 200, body);
   });
 
   router.post("/verify-code", json, async (req, res) => {
@@ -288,91 +423,66 @@ export function mountAuth(app) {
     const email = cleanEmail(req.body?.email);
     const code = String(req.body?.code || "").replace(/\s+/g, "");
     if (!validEmail(email)) return send(res, 400, { error: "Type a valid email address." });
-    if (!/^\d{6}$/.test(code)) return send(res, 400, { error: "Type the 6-digit code from the email." });
+    if (!/^\d{8}$/.test(code)) return send(res, 400, { error: "Type the 8-digit code from the email." });
 
+    const cookies = parseCookies(req);
+    const rawOtp = cookies[OTP_COOKIE] || "";
+    const i = rawOtp.indexOf(".");
+    if (i < 1) {
+      return send(res, 400, { error: "That code has expired or was already used. Send a new code." });
+    }
+    const pB64 = rawOtp.slice(0, i);
+    const sig = rawOtp.slice(i + 1);
+    let payload = null;
     try {
-      const raw = await kvGet("auth:code:" + email);
-      if (!raw) {
-        return send(res, 400, { error: "That code has expired or was already used. Send a new code." });
-      }
-      let rec = null;
-      try {
-        rec = JSON.parse(raw);
-      } catch {}
-      if (!rec || !rec.hash || !rec.salt || Date.now() > Number(rec.exp || 0)) {
-        await kvDel("auth:code:" + email);
-        return send(res, 400, { error: "That code has expired. Send a new code." });
-      }
-      const attempts = Number(rec.attempts || 0);
-      if (attempts >= MAX_TRIES) {
-        await kvDel("auth:code:" + email);
+      payload = JSON.parse(Buffer.from(pB64, "base64url").toString("utf8"));
+    } catch {}
+    if (!payload || payload.e !== email || !(Number(payload.x) > Date.now())) {
+      clearOtp(res, req);
+      return send(res, 400, { error: "That code has expired. Send a new code." });
+    }
+
+    const tries = readToken(cookies[TRY_COOKIE]);
+    const n = tries && tries.e === email ? Number(tries.n) || 0 : 0;
+    if (n >= MAX_TRIES) {
+      clearOtp(res, req);
+      return send(res, 429, { error: "Too many wrong tries. Send a new code." });
+    }
+    if (!safeEqual(otpSig(pB64, code), sig)) {
+      const next = n + 1;
+      if (next >= MAX_TRIES) {
+        clearOtp(res, req);
         return send(res, 429, { error: "Too many wrong tries. Send a new code." });
       }
-      if (!safeEqualHex(hashCode(rec.salt, code), rec.hash)) {
-        const next = attempts + 1;
-        if (next >= MAX_TRIES) {
-          await kvDel("auth:code:" + email);
-          return send(res, 429, { error: "Too many wrong tries. Send a new code." });
-        }
-        rec.attempts = next;
-        const left = Math.max(1, Math.ceil((Number(rec.exp) - Date.now()) / 1000));
-        await kvSet("auth:code:" + email, JSON.stringify(rec), left);
-        const triesLeft = MAX_TRIES - next;
-        return send(res, 400, {
-          error: `That code is not right. ${triesLeft} ${triesLeft === 1 ? "try" : "tries"} left.`,
-        });
-      }
-
-      await kvDel("auth:code:" + email);
-
-      // Create the account on the first verified code; sign in on later ones.
-      const now = Date.now();
-      const rawUser = await kvGet("auth:user:" + email);
-      let user = null;
-      try {
-        user = rawUser ? JSON.parse(rawUser) : null;
-      } catch {}
-      const created = !user || !user.createdAt;
-      if (created) user = { email, createdAt: now, lastLoginAt: now };
-      else user.lastLoginAt = now;
-      await kvSet("auth:user:" + email, JSON.stringify(user));
-
-      const token = crypto.randomBytes(32).toString("base64url");
-      await kvSet(tokenKey(token), email, SESSION_TTL_S);
-      res.setHeader("Set-Cookie", sessionCookie(req, token, SESSION_TTL_S));
-      send(res, 200, { ok: true, user: { email }, created });
-    } catch (e) {
-      console.error("verify-code failed:", e?.message || e);
-      send(res, 502, { error: "Could not check the code right now. Try again in a moment." });
+      const left = Math.max(1, Math.ceil((Number(payload.x) - Date.now()) / 1000));
+      setCookie(res, req, TRY_COOKIE, makeToken({ e: email, n: next, x: Number(payload.x) }), left);
+      const triesLeft = MAX_TRIES - next;
+      return send(res, 400, {
+        error: `That code is not right. ${triesLeft} ${triesLeft === 1 ? "try" : "tries"} left.`,
+      });
     }
+
+    clearOtp(res, req);
+    setCookie(res, req, COOL_COOKIE, "", 0);
+    setCookie(res, req, SESSION_COOKIE, makeToken({ e: email, iat: Date.now() }), SESSION_TTL_S);
+    send(res, 200, { ok: true, user: { email } });
   });
 
-  router.get("/me", async (req, res) => {
+  router.get("/me", (req, res) => {
     res.set("Cache-Control", "no-store");
-    const token = parseCookies(req)[COOKIE];
-    if (!token) return res.json({ user: null });
-    try {
-      const email = token && ready() ? await kvGet(tokenKey(token)) : null;
-      if (!email) {
-        if (ready()) res.setHeader("Set-Cookie", sessionCookie(req, "", 0));
-        return res.json({ user: null });
-      }
-      res.json({ user: { email } });
-    } catch (e) {
-      console.error("auth me failed:", e?.message || e);
-      res.status(502).json({ user: null, error: "Could not check your session." });
+    const cookies = parseCookies(req);
+    const s = ready() ? readToken(cookies[SESSION_COOKIE]) : null;
+    const age = s ? Date.now() - Number(s.iat || 0) : Infinity;
+    if (!s || !s.e || !(age >= 0 && age < SESSION_TTL_S * 1000)) {
+      if (cookies[SESSION_COOKIE]) setCookie(res, req, SESSION_COOKIE, "", 0);
+      return res.json({ user: null });
     }
+    res.json({ user: { email: String(s.e) } });
   });
 
-  router.post("/sign-out", async (req, res) => {
+  router.post("/sign-out", (req, res) => {
     res.set("Cache-Control", "no-store");
-    const token = parseCookies(req)[COOKIE];
-    try {
-      if (token && ready()) await kvDel(tokenKey(token));
-    } catch (e) {
-      console.error("sign-out failed:", e?.message || e);
-    }
-    res.setHeader("Set-Cookie", sessionCookie(req, "", 0));
+    setCookie(res, req, SESSION_COOKIE, "", 0);
     send(res, 200, { ok: true });
   });
 

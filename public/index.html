@@ -122,15 +122,15 @@
         <button type="button" id="authClose" class="auth-x" aria-label="Close">×</button>
       </div>
       <div id="authStepEmail" class="auth-step">
-        <p class="auth-note">Type your email. We send you a 6-digit code to check it is you. New email? The same step makes your account.</p>
+        <p class="auth-note">Type your email. We send you a code to check it is you. New email? The same step makes your account.</p>
         <label class="auth-label" for="authEmail">Email</label>
         <input id="authEmail" class="auth-input" type="email" name="email" placeholder="you@example.com" autocomplete="email" inputmode="email" spellcheck="false" autocapitalize="off" maxlength="254">
         <button type="submit" id="authSend" class="btn primary auth-submit">Send code</button>
       </div>
       <div id="authStepCode" class="auth-step" hidden>
-        <p class="auth-note">We sent a 6-digit code to <strong id="authSentTo"></strong>. Type it below. It works for 10 minutes.</p>
+        <p class="auth-note">We sent a code to <strong id="authSentTo"></strong>. Type it below. It works for 10 minutes.</p>
         <label class="auth-label" for="authCode">Verification code</label>
-        <input id="authCode" class="auth-input auth-code" type="text" name="code" placeholder="123456" inputmode="numeric" autocomplete="one-time-code" maxlength="6" spellcheck="false">
+        <input id="authCode" class="auth-input auth-code" type="text" name="code" placeholder="12345678" inputmode="numeric" autocomplete="one-time-code" maxlength="8" spellcheck="false">
         <button type="submit" id="authVerify" class="btn primary auth-submit">Verify and sign in</button>
         <div class="auth-links">
           <button type="button" id="authResend" class="link-btn">Send a new code</button>
