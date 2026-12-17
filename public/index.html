@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Match Card — score graphics from a match link</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="/fonts/playfair-400.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/montserrat-500.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <main class="app">
+    <section class="panel">
+      <header class="brand">
+        <p class="eyebrow">Score cards</p>
+        <h1>Match Card</h1>
+        <p class="tagline">Paste a SofaScore, FotMob or LiveScore match link. You get a share-ready score graphic: crests, big score, full-time label.</p>
+      </header>
+
+      <form id="resolve-form" class="resolve" autocomplete="off">
+        <label class="sr-only" for="q">Match link or fixture</label>
+        <input id="q" name="q" type="text" placeholder="Paste link or type: Arsenal vs Liverpool" spellcheck="false" autocapitalize="off">
+        <button type="submit" id="go" class="btn primary">Make card</button>
+      </form>
+      <div id="samples" class="samples" aria-label="Examples"></div>
+      <div id="status" class="status" role="status" aria-live="polite"></div>
+
+      <div id="matchBox" class="match-box" hidden>
+        <div class="match-line">
+          <span id="matchTitle" class="match-title"></span>
+          <button type="button" id="swapBtn" class="btn ghost small" title="Put the other team on the left">⇄ Swap sides</button>
+        </div>
+        <div id="matchMeta" class="match-meta"></div>
+        <div id="candidates" class="candidates"></div>
+      </div>
+
+      <div class="controls">
+        <div class="control-head">
+          <h2>Background</h2>
+          <span class="hint">Pick a theme or use your own photo</span>
+        </div>
+        <div id="bgGrid" class="bg-grid"></div>
+        <input id="fileInput" type="file" accept="image/*" hidden>
+        <div id="photoCtl" class="photo-ctl" hidden>
+          <label class="zoom-row" for="zoom">Zoom
+            <input id="zoom" type="range" min="100" max="260" value="100" step="2">
+          </label>
+          <div class="photo-row">
+            <span class="hint">Drag the photo on the card to move it.</span>
+            <button type="button" id="resetPhoto" class="btn ghost small">Reset photo</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button type="button" id="download" class="btn primary big" disabled>Download PNG</button>
+        <span class="hint">1080 × 1350 px</span>
+      </div>
+    </section>
+
+    <section class="stage" aria-label="Card preview">
+      <div class="canvas-wrap">
+        <canvas id="card" width="1080" height="1350" aria-label="Score card preview"></canvas>
+      </div>
+    </section>
+  </main>
+  <script src="/app.js" type="module"></script>
+</body>
+</html>
