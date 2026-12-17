@@ -17,6 +17,7 @@ const els = {
   matchMeta: document.getElementById("matchMeta"),
   crestRow: document.getElementById("crestRow"),
   crestBtns: [...document.querySelectorAll("[data-crest]")],
+  posCells: [...document.querySelectorAll(".pos-cells")],
   swapBtn: document.getElementById("swapBtn"),
   candidates: document.getElementById("candidates"),
   bgGrid: document.getElementById("bgGrid"),
@@ -120,6 +121,7 @@ const state = {
   logos: { home: null, away: null },
   logosAlt: { home: null, away: null },
   crestMode: "auto",
+  layout: { badges: "tr", score: "bc", label: "bc" },
   logoToken: null,
   bg: { type: "theme", id: "night" },
   bgImg: null,
@@ -359,18 +361,57 @@ function currentSides() {
   };
 }
 
+/* ------------------------------------------------------------------ */
+/* Layout: 3 × 3 grid positions for badges, score and status text      */
+/* ------------------------------------------------------------------ */
+const COL_X = { l: 0.2, c: 0.5, r: 0.8 };
+const ROW_Y = { t: 132, m: 675, b: 1206 };
+const CELLS = ["tl", "tc", "tr", "ml", "mc", "mr", "bl", "bc", "br"];
+const CELL_NAMES = {
+  tl: "Top left", tc: "Top centre", tr: "Top right",
+  ml: "Middle left", mc: "Middle centre", mr: "Middle right",
+  bl: "Bottom left", bc: "Bottom centre", br: "Bottom right",
+};
+
+function cellX(cell) {
+  return COL_X[cell[1]] * W;
+}
+
+function cellY(cell) {
+  return ROW_Y[cell[0]];
+}
+
+function colMaxW(cell) {
+  if (cell[1] === "c") return W - 160;
+  return 2 * (cellX(cell) - 40);
+}
+
+// True when another part sits in the same row but a different column.
+function rowHasOtherColumn(cell) {
+  const row = cell[0];
+  const col = cell[1];
+  return [state.layout.badges, state.layout.score, state.layout.label].some(
+    (c) => c[0] === row && c[1] !== col
+  );
+}
+
+let layoutBoxes = [];
+
 function drawCrests() {
   if (!state.match) return;
-  const box = 164;
-  const gap = 30;
-  const margin = 54;
-  const top = 50;
+  const cell = state.layout.badges;
+  const shared = rowHasOtherColumn(cell);
+  const box = shared ? 138 : 164;
+  const gap = shared ? 20 : 30;
+  const cx = cellX(cell);
+  const cy = cellY(cell);
   const s = currentSides();
-  const cxRight = W - margin - box / 2;
-  const cxLeft = cxRight - box - gap;
-  const cy = top + box / 2;
+  const cxRight = cx + (box + gap) / 2;
+  const cxLeft = cx - (box + gap) / 2;
   drawCrest(s.rightLogo, cxRight, cy, box);
   drawCrest(s.leftLogo, cxLeft, cy, box);
+  const half = box + gap / 2;
+  layoutBoxes.push({ x: cx - half, y: cy - box / 2, w: half * 2, h: box });
 }
 
 function drawTracked(text, cx, y, tracking, font) {
@@ -411,16 +452,23 @@ function drawScoreAndLabel() {
     label = statusLabel(m);
   }
 
-  // Big serif score, shrinks to fit for two-digit results.
-  const maxW = W - 160;
+  const scoreCell = state.layout.score;
+  const labelCell = state.layout.label;
+  const stacked = scoreCell === labelCell;
+  const scoreCx = cellX(scoreCell);
+  const scoreCy = cellY(scoreCell) - (stacked ? 70 : 0);
+  const labelCx = cellX(labelCell);
+  const labelCy = cellY(labelCell) + (stacked ? 70 : 0);
+
+  // Big serif score, shrinks to fit the chosen column.
+  const maxW = rowHasOtherColumn(scoreCell) ? 296 : colMaxW(scoreCell);
   let size = 312;
   ctx.font = `400 ${size}px "Playfair Display"`;
-  while (size > 120 && ctx.measureText(scoreStr).width > maxW) {
+  while (size > 100 && ctx.measureText(scoreStr).width > maxW) {
     size -= 6;
     ctx.font = `400 ${size}px "Playfair Display"`;
   }
-  const centerY = H * 0.842;
-  const baseline = centerY + size * 0.35;
+  const baseline = scoreCy + size * 0.35;
 
   ctx.save();
   ctx.textAlign = "center";
@@ -429,30 +477,95 @@ function drawScoreAndLabel() {
   ctx.shadowColor = "rgba(0,0,0,0.55)";
   ctx.shadowBlur = 36;
   ctx.shadowOffsetY = 10;
-  ctx.fillText(scoreStr, W / 2, baseline);
+  ctx.fillText(scoreStr, scoreCx, baseline);
   ctx.restore();
+
+  const scoreW = ctx.measureText(scoreStr).width;
+  layoutBoxes.push({ x: scoreCx - scoreW / 2, y: scoreCy - size * 0.38, w: scoreW, h: size * 0.76 });
+
+  // Status label, shrinks to fit the chosen column.
+  const labelMaxW = rowHasOtherColumn(labelCell) ? 296 : colMaxW(labelCell);
+  let fs = 31;
+  let tr = 11.5;
+  const labelFont = () => `500 ${fs}px "Montserrat"`;
+  const measureLabel = () => {
+    ctx.save();
+    ctx.font = labelFont();
+    const chars = [...label];
+    const widths = chars.map((ch) => ctx.measureText(ch).width);
+    const total = widths.reduce((a, b) => a + b, 0) + tr * Math.max(0, chars.length - 1);
+    ctx.restore();
+    return total;
+  };
+  let labelW = measureLabel();
+  while (labelW > labelMaxW && fs > 14) {
+    const k = Math.max(0.7, labelMaxW / labelW);
+    fs = Math.max(14, Math.floor(fs * k));
+    tr = Math.max(2, tr * k);
+    labelW = measureLabel();
+  }
+  const labelBaseline = labelCy + fs * 0.35;
 
   ctx.save();
   ctx.fillStyle = "rgba(255,255,255,0.95)";
   ctx.shadowColor = "rgba(0,0,0,0.5)";
   ctx.shadowBlur = 18;
   ctx.shadowOffsetY = 4;
-  drawTracked(label, W / 2, H * 0.953, 11.5, '500 31px "Montserrat"');
+  drawTracked(label, labelCx, labelBaseline, tr, labelFont());
   ctx.restore();
+
+  layoutBoxes.push({ x: labelCx - labelW / 2, y: labelCy - fs * 0.6, w: labelW, h: fs * 1.2 });
 }
 
 function drawWatermark() {
   ctx.save();
   ctx.font = '600 16px "Montserrat"';
+  const tracking = 2.4;
+  const chars = [...WATERMARK];
+  const widths = chars.map((ch) => ctx.measureText(ch).width);
+  const total = widths.reduce((a, b) => a + b, 0) + tracking * Math.max(0, chars.length - 1);
+  const wmH = 16;
+  const pad = 40;
+
+  const spots = [
+    { x: 54, y: H - 28 },
+    { x: W - 54 - total, y: H - 28 },
+    { x: 54, y: 64 },
+    { x: W - 54 - total, y: 64 },
+    { x: (W - total) / 2, y: H - 28 },
+    { x: (W - total) / 2, y: 64 },
+  ];
+  const boxAt = (s) => ({ x: s.x, y: s.y - wmH, w: total, h: wmH + 4 });
+  const overlap = (a, b) => {
+    const ox = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+    const oy = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+    if (ox <= -pad || oy <= -pad) return 0;
+    return Math.max(0, ox + pad) * Math.max(0, oy + pad);
+  };
+
+  let best = spots[0];
+  let bestArea = Infinity;
+  for (const s of spots) {
+    const b = boxAt(s);
+    let area = 0;
+    for (const el of layoutBoxes) area += overlap(b, el);
+    if (area === 0) {
+      best = s;
+      break;
+    }
+    if (area < bestArea) {
+      bestArea = area;
+      best = s;
+    }
+  }
+
   ctx.textAlign = "left";
   ctx.textBaseline = "alphabetic";
   ctx.fillStyle = "rgba(255,255,255,0.34)";
-  const tracking = 2.4;
-  let x = 54;
-  const y = H - 28;
-  for (const ch of WATERMARK) {
-    ctx.fillText(ch, x, y);
-    x += ctx.measureText(ch).width + tracking;
+  let x = best.x;
+  for (let i = 0; i < chars.length; i++) {
+    ctx.fillText(chars[i], x, best.y);
+    x += widths[i] + tracking;
   }
   ctx.restore();
 }
@@ -470,6 +583,7 @@ function render() {
 
   drawGrain();
   drawOverlays();
+  layoutBoxes = [];
   drawCrests();
   drawScoreAndLabel();
   drawWatermark();
@@ -846,6 +960,40 @@ function buildSamples() {
 }
 
 /* ------------------------------------------------------------------ */
+/* Layout pickers                                                      */
+/* ------------------------------------------------------------------ */
+function updatePosUI() {
+  for (const box of els.posCells) {
+    const key = box.dataset.pos;
+    for (const b of box.children) {
+      b.classList.toggle("active", b.dataset.cell === state.layout[key]);
+    }
+  }
+}
+
+function buildPosPickers() {
+  for (const box of els.posCells) {
+    const key = box.dataset.pos;
+    box.innerHTML = "";
+    for (const cell of CELLS) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "pos-cell";
+      b.dataset.cell = cell;
+      b.title = CELL_NAMES[cell];
+      b.setAttribute("aria-label", `${box.getAttribute("aria-label")}: ${CELL_NAMES[cell]}`);
+      b.addEventListener("click", () => {
+        state.layout[key] = cell;
+        updatePosUI();
+        render();
+      });
+      box.append(b);
+    }
+  }
+  updatePosUI();
+}
+
+/* ------------------------------------------------------------------ */
 /* Events                                                              */
 /* ------------------------------------------------------------------ */
 function bindEvents() {
@@ -935,6 +1083,7 @@ function bindCanvasPan() {
 async function init() {
   await FONTS_READY;
   buildSamples();
+  buildPosPickers();
   bindEvents();
   bindCanvasPan();
 
