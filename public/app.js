@@ -233,7 +233,12 @@ function drawGrain() {
   ctx.save();
   ctx.globalAlpha = 0.07;
   ctx.globalCompositeOperation = "overlay";
-  ctx.fillStyle = ctx.createPattern(grain, "repeat");
+  const pat = ctx.createPattern(grain, "repeat");
+  // Keep the grain at pixel size in big exports, so it stays fine and soft.
+  if (pat && shadowK !== 1 && pat.setTransform && typeof DOMMatrix !== "undefined") {
+    pat.setTransform(new DOMMatrix().scale(1 / shadowK));
+  }
+  ctx.fillStyle = pat;
   ctx.fillRect(0, 0, W, H);
   ctx.restore();
 }
@@ -284,6 +289,8 @@ function drawCrest(img, cx, cy, box) {
   const w = img.naturalWidth * r;
   const h = img.naturalHeight * r;
   ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
   setShadow("rgba(0,0,0,0.55)", 28, 8);
   ctx.drawImage(img, cx - w / 2, cy - h / 2, w, h);
   ctx.restore();
@@ -662,9 +669,9 @@ function drawCard() {
     drawPhoto();
   } else {
     drawTheme(ctx, W, H, themeById(state.bg.id));
+    drawGrain();
   }
 
-  drawGrain();
   drawOverlays();
   const layout = computeLayout();
   drawPanel(layout.panel);
