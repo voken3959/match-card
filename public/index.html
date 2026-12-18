@@ -116,6 +116,32 @@
       <div id="authMsg" class="auth-msg" role="status" aria-live="polite"></div>
     </form>
   </dialog>
+  <dialog id="premiumDialog" class="auth-dialog premium-dialog" aria-labelledby="premiumTitle">
+    <div class="auth-box">
+      <div class="auth-head">
+        <h2 id="premiumTitle">FSRM Premium</h2>
+        <button type="button" id="premiumClose" class="auth-x" aria-label="Close">×</button>
+      </div>
+      <p class="premium-lead">Your cards, with no watermark.</p>
+      <ul class="premium-list">
+        <li>
+          <strong>No watermark</strong>
+          <span>The fsrm-app.vercel.app text in the top corner is gone.</span>
+        </li>
+        <li>
+          <strong>Clean preview and 4K PNG</strong>
+          <span>Both the card preview and the 4K download come without the watermark.</span>
+        </li>
+        <li>
+          <strong>All card options</strong>
+          <span>Every theme, photo, goal scorer layout and crest colour stays included.</span>
+        </li>
+      </ul>
+      <button type="button" id="premiumSubscribe" class="btn primary auth-submit">Subscribe for $0.99 a month</button>
+      <p class="premium-fine">Payment is handled by Stripe. At checkout, Stripe shows the price in your local currency when it is available.</p>
+      <div id="premiumMsg" class="auth-msg" role="status" aria-live="polite"></div>
+    </div>
+  </dialog>
   <script src="/ui.js" type="module"></script>
 </body>
 </html>

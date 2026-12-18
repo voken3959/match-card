@@ -17,11 +17,17 @@ signOutBtn: document.getElementById("signOutBtn"),
 emailLabel: document.getElementById("accountEmail"),
 premiumBtn: document.getElementById("premiumBtn"),
 premiumBadge: document.getElementById("premiumBadge"),
+premiumDialog: document.getElementById("premiumDialog"),
+premiumClose: document.getElementById("premiumClose"),
+premiumSubscribe: document.getElementById("premiumSubscribe"),
+premiumMsg: document.getElementById("premiumMsg"),
 };
 let authUser = null;
 let authBusy = false;
 let authEmail = "";
 let pendingPremium = false;
+let planAsked = false;
+const SIGN_IN_FOR_PAYMENT = "Sign in first. Then the payment page opens.";
 function authMessage(kind, text) {
 auth.msg.className = "auth-msg" + (kind ? " " + kind : "");
 auth.msg.textContent = text || "";
@@ -74,13 +80,52 @@ setPremium(data.premium === true);
 }
 } catch {}
 }
-async function startPremium() {
-if (!authUser) {
-pendingPremium = true;
-openAuth("Sign in first. Then tap Go Premium to remove the watermark.");
-return;
+function premiumMessage(kind, text) {
+auth.premiumMsg.className = "auth-msg" + (kind ? " " + kind : "");
+auth.premiumMsg.textContent = text || "";
 }
-auth.premiumBtn.disabled = true;
+function premiumError(text) {
+if (auth.premiumDialog.open) premiumMessage("error", text);
+else D.setStatus("error", text);
+}
+function planLabel(plan) {
+if (!plan || !(plan.amount > 0) || !plan.currency || !plan.interval) return "";
+let money;
+try {
+const fmt = new Intl.NumberFormat(undefined, {
+style: "currency",
+currency: String(plan.currency).toUpperCase(),
+});
+const digits = fmt.resolvedOptions().maximumFractionDigits ?? 2;
+money = fmt.format(plan.amount / 10 ** digits);
+} catch {
+return "";
+}
+const n = Number(plan.intervalCount) || 1;
+const every = n > 1 ? `every ${n} ${plan.interval}s` : `a ${plan.interval}`;
+return `Subscribe for ${money} ${every}`;
+}
+async function loadPlan() {
+if (planAsked) return;
+planAsked = true;
+try {
+const res = await fetch("/api/premium/plan");
+if (!res.ok) return;
+const data = await res.json();
+const label = planLabel(data.plan);
+if (label) auth.premiumSubscribe.textContent = label;
+} catch {}
+}
+function openPremium() {
+if (!auth.premiumDialog) return;
+premiumMessage("", "");
+auth.premiumSubscribe.disabled = false;
+if (typeof auth.premiumDialog.showModal === "function") auth.premiumDialog.showModal();
+else auth.premiumDialog.setAttribute("open", "");
+loadPlan();
+}
+async function startCheckout() {
+auth.premiumSubscribe.disabled = true;
 try {
 const { ok, status, data } = await authPost("/api/premium/checkout", {});
 if (ok && data.url) {
@@ -90,14 +135,30 @@ return;
 if (status === 401) {
 authSetUser(null);
 pendingPremium = true;
-openAuth("Sign in first. Then tap Go Premium to remove the watermark.");
+if (auth.premiumDialog.open) auth.premiumDialog.close();
+openAuth(SIGN_IN_FOR_PAYMENT);
 return;
 }
-D.setStatus("error", data.error || "Could not open the payment page. Try again in a moment.");
-} catch {
-D.setStatus("error", "Could not reach the server. Check your connection and try again.");
+if (status === 409) {
+await refreshPremium(true);
+if (auth.premiumDialog.open) auth.premiumDialog.close();
+return;
 }
-auth.premiumBtn.disabled = false;
+premiumError(data.error || "Could not open the payment page. Try again in a moment.");
+} catch {
+premiumError("Could not reach the server. Check your connection and try again.");
+} finally {
+auth.premiumSubscribe.disabled = false;
+}
+}
+async function startPremium() {
+if (!authUser) {
+pendingPremium = true;
+if (auth.premiumDialog.open) auth.premiumDialog.close();
+openAuth(SIGN_IN_FOR_PAYMENT);
+return;
+}
+await startCheckout();
 }
 async function authPost(url, body) {
 const res = await fetch(url, {
@@ -176,7 +237,14 @@ export async function initAuth(deps) {
 D = deps;
 if (!auth.dialog) return;
 auth.signInBtn.addEventListener("click", () => openAuth());
-auth.premiumBtn.addEventListener("click", startPremium);
+auth.premiumBtn.addEventListener("click", openPremium);
+if (auth.premiumDialog) {
+auth.premiumSubscribe.addEventListener("click", startPremium);
+auth.premiumClose.addEventListener("click", () => auth.premiumDialog.close());
+auth.premiumDialog.addEventListener("click", (e) => {
+if (e.target === auth.premiumDialog) auth.premiumDialog.close();
+});
+}
 auth.close.addEventListener("click", () => auth.dialog.close());
 auth.dialog.addEventListener("click", (e) => {
 if (e.target === auth.dialog) auth.dialog.close();

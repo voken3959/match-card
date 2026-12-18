@@ -3,6 +3,7 @@
 import express from "express";
 
 const CHECK_TTL_MS = 2 * 60_000;
+const PLAN_TTL_MS = 10 * 60_000;
 const NOT_SET_UP = "Premium is not set up yet. Try again later.";
 const PAID_STATUSES = new Set(["active", "trialing"]);
 
@@ -74,6 +75,31 @@ export async function hasPremium(email, fresh = false) {
   return val;
 }
 
+const planCache = (globalThis.__fsrmPlanCache ||= { exp: 0, val: null });
+
+// Price details for the Premium dialog. Stripe Checkout converts to local currency.
+async function planInfo() {
+  if (!premiumReady()) return null;
+  if (planCache.exp > Date.now()) return planCache.val;
+  let val = null;
+  try {
+    const p = await stripe("GET", `/v1/prices/${encodeURIComponent(priceId())}`);
+    if (p?.unit_amount != null && p.currency && p.recurring?.interval) {
+      val = {
+        amount: p.unit_amount,
+        currency: p.currency,
+        interval: p.recurring.interval,
+        intervalCount: p.recurring.interval_count || 1,
+      };
+    }
+  } catch (e) {
+    console.error("premium plan lookup failed:", e?.message || e);
+  }
+  planCache.val = val;
+  planCache.exp = Date.now() + (val ? PLAN_TTL_MS : 60_000);
+  return val;
+}
+
 function originOf(req) {
   const fixed = envv("APP_URL").replace(/\/+$/, "");
   if (fixed) return fixed;
@@ -92,6 +118,11 @@ export function mountPremium(app, sessionEmail) {
     res.json({ premium });
   });
 
+  router.get("/plan", async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    res.json({ plan: await planInfo() });
+  });
+
   router.post("/checkout", async (req, res) => {
     res.set("Cache-Control", "no-store");
     const email = sessionEmail(req);
@@ -106,6 +137,7 @@ export function mountPremium(app, sessionEmail) {
     try {
       const session = await stripe("POST", "/v1/checkout/sessions", {
         mode: "subscription",
+        "adaptive_pricing[enabled]": "true",
         customer_email: email,
         client_reference_id: email,
         "line_items[0][price]": priceId(),
