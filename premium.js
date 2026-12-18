@@ -13,6 +13,10 @@ const CHECK_TTL_MS = 2 * 60_000;
 const PLAN_TTL_MS = 10 * 60_000;
 const NOT_SET_UP = "Premium is not set up yet. Try again later.";
 const PAID_STATUSES = new Set(["active", "trialing"]);
+const DEFAULT_TRIAL_OFFER_ID = "to_1Uo9GgKvQtH17F9MzrdMr3PU";
+const TRIAL_API_VERSION = "2026-09-30.endive";
+const TRIAL_CHECKOUT_API_VERSION = "2026-09-30.preview";
+const UNIT_DAYS = { day: 1, week: 7, month: 30, year: 365 };
 
 function envv(name) {
   return String(process.env[name] || "").trim();
@@ -20,6 +24,10 @@ function envv(name) {
 
 function priceId() {
   return envv("STRIPE_PRICE_ID");
+}
+
+function trialOfferId() {
+  return envv("STRIPE_TRIAL_OFFER_ID") || DEFAULT_TRIAL_OFFER_ID;
 }
 
 function premiumReady() {
@@ -30,12 +38,13 @@ function apiBase() {
   return envv("STRIPE_API_BASE") || "https://api.stripe.com";
 }
 
-async function stripe(method, path, params) {
+async function stripe(method, path, params, version) {
   const form = params ? new URLSearchParams(params) : null;
   const res = await fetch(apiBase() + path, {
     method,
     headers: {
       Authorization: `Bearer ${envv("STRIPE_SECRET_KEY")}`,
+      ...(version ? { "Stripe-Version": version } : {}),
       ...(form ? { "Content-Type": "application/x-www-form-urlencoded" } : {}),
     },
     body: form ? form.toString() : undefined,
@@ -49,17 +58,50 @@ async function stripe(method, path, params) {
   return data;
 }
 
+function priceInfo(p) {
+  if (!p || p.unit_amount == null || !p.currency || !p.recurring?.interval) return null;
+  return {
+    amount: p.unit_amount,
+    currency: p.currency,
+    interval: p.recurring.interval,
+    intervalCount: p.recurring.interval_count || 1,
+  };
+}
+
 const cache = (globalThis.__fsrmPremiumCache ||= new Map());
 
-// True when this email has an active (or trialing) subscription to our price.
+// True when this email has an active (or trialing) subscription to our price
+// or to the trial offer.
 async function lookup(email) {
-  const list = await stripe("GET", `/v1/customers?email=${encodeURIComponent(email)}&limit=10`);
+  const list = await stripe(
+    "GET",
+    `/v1/customers?email=${encodeURIComponent(email)}&limit=10`,
+    null,
+    TRIAL_API_VERSION
+  );
+  const trial = await trialInfo();
+  const offerId = trialOfferId();
+  const prices = new Set([priceId()]);
+  if (trial?.transitionPriceId) prices.add(trial.transitionPriceId);
   for (const cust of list?.data || []) {
-    const subs = await stripe("GET", `/v1/subscriptions?customer=${encodeURIComponent(cust.id)}&limit=10`);
+    const subs = await stripe(
+      "GET",
+      `/v1/subscriptions?customer=${encodeURIComponent(cust.id)}&limit=10`,
+      null,
+      TRIAL_API_VERSION
+    );
     for (const sub of subs?.data || []) {
       if (!PAID_STATUSES.has(sub.status)) continue;
       const items = sub.items?.data || [];
-      if (items.some((it) => it.price?.id === priceId())) return true;
+      if (
+        items.some(
+          (it) =>
+            prices.has(it.price?.id) ||
+            (it.current_trial?.trial_offer && it.current_trial.trial_offer === offerId)
+        )
+      ) {
+        return true;
+      }
     }
   }
   return false;
@@ -93,19 +135,71 @@ async function planInfo() {
   let val = null;
   try {
     const p = await stripe("GET", `/v1/prices/${encodeURIComponent(priceId())}`);
-    if (p?.unit_amount != null && p.currency && p.recurring?.interval) {
-      val = {
-        amount: p.unit_amount,
-        currency: p.currency,
-        interval: p.recurring.interval,
-        intervalCount: p.recurring.interval_count || 1,
-      };
-    }
+    val = priceInfo(p);
   } catch (e) {
     console.error("premium plan lookup failed:", e?.message || e);
   }
   planCache.val = val;
   planCache.exp = Date.now() + (val ? PLAN_TTL_MS : 60_000);
+  return val;
+}
+
+const trialCache = (globalThis.__fsrmTrialCache ||= { exp: 0, val: null });
+
+// Details of the Stripe trial offer used at checkout. Null when it is off or not found.
+async function trialInfo() {
+  if (!premiumReady()) return null;
+  if (trialCache.exp > Date.now()) return trialCache.val;
+  let val = null;
+  try {
+    const id = trialOfferId();
+    if (!/^to_[A-Za-z0-9]+$/.test(id)) throw new Error("bad trial offer id");
+    const t = await stripe(
+      "GET",
+      `/v1/product_catalog/trial_offers/${encodeURIComponent(id)}`,
+      null,
+      TRIAL_API_VERSION
+    );
+    if (t && t.active !== false) {
+      const trialPrice =
+        typeof t.price === "string"
+          ? await stripe("GET", `/v1/prices/${encodeURIComponent(t.price)}`)
+          : t.price;
+      const tp = priceInfo(trialPrice);
+      const transitionId = t.end_behavior?.transition?.price || "";
+      let regular = null;
+      if (transitionId && transitionId !== priceId()) {
+        try {
+          regular = priceInfo(await stripe("GET", `/v1/prices/${encodeURIComponent(transitionId)}`));
+        } catch (e) {
+          console.error("premium trial price lookup failed:", e?.message || e);
+        }
+      }
+      if (!regular) regular = await planInfo();
+      if (tp) {
+        const relative = t.duration?.type === "relative" ? t.duration.relative : null;
+        const iterations = Number(relative?.iterations) || 0;
+        const unitDays = UNIT_DAYS[tp.interval] || 0;
+        const days = iterations > 0 && unitDays ? iterations * tp.intervalCount * unitDays : 0;
+        val = {
+          active: true,
+          free: tp.amount === 0,
+          amount: tp.amount,
+          currency: tp.currency,
+          interval: tp.interval,
+          intervalCount: tp.intervalCount,
+          iterations,
+          days,
+          regular,
+          transitionPriceId: transitionId || "",
+        };
+      }
+    }
+  } catch (e) {
+    console.error("premium trial lookup failed:", e?.message || e);
+  }
+  trialCache.val = val;
+  trialCache.exp = Date.now() + (val ? PLAN_TTL_MS : 60_000);
   return val;
 }
 
@@ -129,7 +223,8 @@ export function mountPremium(app, sessionEmail) {
 
   router.get("/plan", async (req, res) => {
     res.set("Cache-Control", "no-store");
-    res.json({ plan: await planInfo() });
+    const [plan, trial] = await Promise.all([planInfo(), trialInfo()]);
+    res.json({ plan, trial });
   });
 
   router.post("/checkout", async (req, res) => {
@@ -144,17 +239,53 @@ export function mountPremium(app, sessionEmail) {
       return res.status(409).json({ error: "You already have Premium." });
     }
     try {
-      const session = await stripe("POST", "/v1/checkout/sessions", {
-        mode: "subscription",
-        "adaptive_pricing[enabled]": "true",
-        customer_email: email,
-        client_reference_id: email,
-        "line_items[0][price]": priceId(),
-        "line_items[0][quantity]": "1",
-        "subscription_data[metadata][email]": email,
+      const trial = await trialInfo();
+      const urls = {
         success_url: `${originOf(req)}/?premium=success&session_id={CHECKOUT_SESSION_ID}`,
         cancel_url: `${originOf(req)}/?premium=cancel`,
-      });
+      };
+      let session = null;
+      if (trial?.active) {
+        try {
+          session = await stripe(
+            "POST",
+            "/v1/checkout/sessions",
+            {
+              ui_mode: "hosted_page",
+              currency: trial.currency || (await planInfo())?.currency || "usd",
+              "adaptive_pricing[enabled]": "true",
+              customer_email: email,
+              client_reference_id: email,
+              "items[0][type]": "subscription",
+              "items[0][subscription][billing_mode][type]": "flexible",
+              "items[0][subscription][items][0][current_trial][trial_offer]": trialOfferId(),
+              "items[0][subscription][items][0][quantity]": "1",
+              "items[0][subscription][metadata][email]": email,
+              ...urls,
+            },
+            TRIAL_CHECKOUT_API_VERSION
+          );
+        } catch (e) {
+          console.error("premium trial checkout failed:", e?.message || e);
+          if (!trial.free || !(trial.days >= 1)) throw e;
+        }
+      }
+      if (!session) {
+        const params = {
+          mode: "subscription",
+          "adaptive_pricing[enabled]": "true",
+          customer_email: email,
+          client_reference_id: email,
+          "line_items[0][price]": trial?.transitionPriceId || priceId(),
+          "line_items[0][quantity]": "1",
+          "subscription_data[metadata][email]": email,
+          ...urls,
+        };
+        if (trial?.active && trial.free && trial.days >= 1) {
+          params["subscription_data[trial_period_days]"] = String(Math.min(730, Math.round(trial.days)));
+        }
+        session = await stripe("POST", "/v1/checkout/sessions", params);
+      }
       if (!session?.url) throw new Error("Stripe returned no checkout URL");
       res.json({ url: session.url });
     } catch (e) {

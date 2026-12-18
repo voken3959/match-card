@@ -20,6 +20,7 @@ removeWatermarkBtn: document.getElementById("removeWatermarkBtn"),
 premiumDialog: document.getElementById("premiumDialog"),
 premiumClose: document.getElementById("premiumClose"),
 premiumSubscribe: document.getElementById("premiumSubscribe"),
+premiumTrial: document.getElementById("premiumTrial"),
 premiumMsg: document.getElementById("premiumMsg"),
 };
 let authUser = null;
@@ -88,22 +89,66 @@ function premiumError(text) {
 if (auth.premiumDialog.open) premiumMessage("error", text);
 else D.setStatus("error", text);
 }
-function planLabel(plan) {
-if (!plan || !(plan.amount > 0) || !plan.currency || !plan.interval) return "";
-let money;
+function moneyLabel(amount, currency) {
+if (!(amount >= 0) || !currency) return "";
 try {
 const fmt = new Intl.NumberFormat(undefined, {
 style: "currency",
-currency: String(plan.currency).toUpperCase(),
+currency: String(currency).toUpperCase(),
 });
 const digits = fmt.resolvedOptions().maximumFractionDigits ?? 2;
-money = fmt.format(plan.amount / 10 ** digits);
+return fmt.format(amount / 10 ** digits);
 } catch {
 return "";
 }
-const n = Number(plan.intervalCount) || 1;
-const every = n > 1 ? `every ${n} ${plan.interval}s` : `a ${plan.interval}`;
-return `Subscribe for ${money} ${every}`;
+}
+function everyLabel(interval, intervalCount) {
+const n = Number(intervalCount) || 1;
+return n > 1 ? `every ${n} ${interval}s` : `a ${interval}`;
+}
+function planLabel(plan) {
+if (!plan || !(plan.amount > 0) || !plan.currency || !plan.interval) return "";
+const money = moneyLabel(plan.amount, plan.currency);
+if (!money) return "";
+return `Subscribe for ${money} ${everyLabel(plan.interval, plan.intervalCount)}`;
+}
+function trialPeriod(trial) {
+const n = (Number(trial.iterations) || 0) * (Number(trial.intervalCount) || 1);
+const unit = String(trial.interval || "day");
+if (!(n > 0) || !unit) return null;
+return { n, unit, text: `${n} ${n === 1 ? unit : unit + "s"}`, short: `${n}-${unit}` };
+}
+function trialLabels(trial, plan) {
+if (!trial || trial.active !== true) return null;
+const period = trialPeriod(trial);
+const regular = trial.regular || plan;
+const after = regular && regular.amount > 0 ? `${moneyLabel(regular.amount, regular.currency)} ${everyLabel(regular.interval, regular.intervalCount)}` : "";
+const trialMoney = moneyLabel(trial.amount, trial.currency);
+let button = "";
+let note = "";
+if (trial.free) {
+button = period ? `Start ${period.short} free trial` : "Start free trial";
+note = period ? `Free for ${period.text}.` : "Starts free.";
+} else {
+if (!trialMoney) return null;
+button = period ? `Start ${period.short} trial for ${trialMoney}` : `Start trial for ${trialMoney}`;
+note = period ? `${trialMoney} for ${period.text}.` : `${trialMoney} trial.`;
+}
+if (after) note += ` Then ${after}.`;
+note += " Cancel anytime.";
+return { button, note, free: trial.free === true };
+}
+function setTrialNote(text, free) {
+if (!auth.premiumTrial) return;
+auth.premiumTrial.innerHTML = "";
+if (!text) {
+auth.premiumTrial.hidden = true;
+return;
+}
+const strong = document.createElement("strong");
+strong.textContent = free ? "Free trial" : "Trial offer";
+auth.premiumTrial.append(strong, document.createTextNode(text));
+auth.premiumTrial.hidden = false;
 }
 async function loadPlan() {
 if (planAsked) return;
@@ -112,6 +157,12 @@ try {
 const res = await fetch("/api/premium/plan");
 if (!res.ok) return;
 const data = await res.json();
+const trial = trialLabels(data.trial, data.plan);
+if (trial) {
+auth.premiumSubscribe.textContent = trial.button;
+setTrialNote(trial.note, trial.free);
+return;
+}
 const label = planLabel(data.plan);
 if (label) auth.premiumSubscribe.textContent = label;
 } catch {}
