@@ -21,6 +21,7 @@ premiumDialog: document.getElementById("premiumDialog"),
 premiumClose: document.getElementById("premiumClose"),
 premiumSubscribe: document.getElementById("premiumSubscribe"),
 premiumTrial: document.getElementById("premiumTrial"),
+premiumTrialTag: document.getElementById("premiumTrialTag"),
 premiumMsg: document.getElementById("premiumMsg"),
 };
 let authUser = null;
@@ -139,16 +140,13 @@ note += ` Then ${after}.`;
 return { button, note, free: trial.free === true };
 }
 function setTrialNote(text, free) {
-if (!auth.premiumTrial) return;
-auth.premiumTrial.innerHTML = "";
-if (!text) {
-auth.premiumTrial.hidden = true;
-return;
+if (auth.premiumTrialTag) {
+auth.premiumTrialTag.textContent = free ? "Free trial" : "Trial offer";
+auth.premiumTrialTag.hidden = !text;
 }
-const strong = document.createElement("strong");
-strong.textContent = free ? "Free trial" : "Trial offer";
-auth.premiumTrial.append(strong, document.createTextNode(text));
-auth.premiumTrial.hidden = false;
+if (!auth.premiumTrial) return;
+auth.premiumTrial.textContent = text || "";
+auth.premiumTrial.hidden = !text;
 }
 async function loadPlan() {
 if (planAsked) return;
@@ -163,6 +161,7 @@ auth.premiumSubscribe.textContent = trial.button;
 setTrialNote(trial.note, trial.free);
 return;
 }
+setTrialNote("", false);
 const label = planLabel(data.plan);
 if (label) auth.premiumSubscribe.textContent = label;
 } catch {}
