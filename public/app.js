@@ -261,7 +261,7 @@ function drawPhoto() {
 /* Drawing: overlays, crests, score, label                             */
 /* ------------------------------------------------------------------ */
 function drawOverlays() {
-  // Soft shade at the top so the watermark and status text stay readable.
+  // Soft shade at the top so the watermark stays readable.
   const tg = ctx.createLinearGradient(0, 0, 0, H * 0.16);
   tg.addColorStop(0, "rgba(0,0,0,0.24)");
   tg.addColorStop(1, "rgba(0,0,0,0)");
@@ -514,7 +514,7 @@ function drawScore(score) {
   ctx.restore();
 }
 
-function drawTrackedRight(text, right, y, tracking, font, fill) {
+function drawTrackedCenter(text, cx, y, tracking, font, fill) {
   ctx.save();
   ctx.font = font;
   ctx.textAlign = "left";
@@ -523,7 +523,7 @@ function drawTrackedRight(text, right, y, tracking, font, fill) {
   const chars = [...text];
   const widths = chars.map((ch) => ctx.measureText(ch).width);
   const total = widths.reduce((a, b) => a + b, 0) + tracking * Math.max(0, chars.length - 1);
-  let x = right - total;
+  let x = cx - total / 2;
   for (let i = 0; i < chars.length; i++) {
     ctx.fillText(chars[i], x, y);
     x += widths[i] + tracking;
@@ -531,11 +531,32 @@ function drawTrackedRight(text, right, y, tracking, font, fill) {
   ctx.restore();
 }
 
-function drawLabel(text) {
-  if (!text) return;
+function drawLabel(text, panel) {
+  if (!text || !panel) return;
   ctx.save();
   setShadow("rgba(0,0,0,0.55)", 14, 3);
-  drawTrackedRight(text, W - 56, 66, 7, '600 22px "Montserrat"', "rgba(255,255,255,0.94)");
+  drawTrackedCenter(text, W / 2, panel.y + 38, 7, '600 22px "Montserrat"', "rgba(255,255,255,0.94)");
+  ctx.restore();
+}
+
+// Dark fade along all four edges of the card.
+function drawEdgeFade() {
+  const dx = W * 0.125;
+  const dy = H * 0.11;
+  const a = 0.5;
+  const fade = (x0, y0, x1, y1, rx, ry, rw, rh) => {
+    const g = ctx.createLinearGradient(x0, y0, x1, y1);
+    g.addColorStop(0, `rgba(0,0,0,${a})`);
+    g.addColorStop(0.5, `rgba(0,0,0,${a * 0.42})`);
+    g.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(rx, ry, rw, rh);
+  };
+  ctx.save();
+  fade(0, 0, 0, dy, 0, 0, W, dy);
+  fade(0, H, 0, H - dy, 0, H - dy, W, dy);
+  fade(0, 0, dx, 0, 0, 0, dx, H);
+  fade(W, 0, W - dx, 0, W - dx, 0, dx, H);
   ctx.restore();
 }
 
@@ -650,7 +671,8 @@ function drawCard() {
   drawCrests(layout.badge);
   drawScore(layout.score);
   drawScorers(layout.scorers);
-  drawLabel(layout.label);
+  drawLabel(layout.label, layout.panel);
+  drawEdgeFade();
   drawWatermark();
 }
 
