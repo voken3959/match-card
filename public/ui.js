@@ -138,7 +138,8 @@ function smoothDraw(g, src, sw, sh, dw, dh) {
   g.drawImage(src, 0, 0, sw, sh, 0, 0, dw, dh);
 }
 
-// One unsharp pass on the brightness channel: blur it, then add back the difference.
+// Clean unsharp mask on brightness: add back the difference from a small blur.
+// Small differences are noise, so the threshold keeps flat areas smooth.
 function sharpenPass(px, tw, th, rad, amount, thresh) {
   const n = tw * th;
   const div = rad * 2 + 1;
@@ -165,21 +166,18 @@ function sharpenPass(px, tw, th, rad, amount, thresh) {
     const off = yy * tw;
     for (let x = 0; x < tw; x++) col[x] += lumaH[off + x];
   }
+  const lim = 26;
   for (let y = 0; y < th; y++) {
     const off = y * tw;
     for (let x = 0; x < tw; x++) {
       const i = (off + x) * 4;
       const orig = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
-      const blur = col[x] / div;
-      let d = orig - blur;
-      if (d > thresh) d -= thresh;
-      else if (d < -thresh) d += thresh;
-      else d = 0;
-      if (d !== 0 && orig > 1) {
-        const sc = Math.min(1.45, Math.max(0.65, 1 + (amount * d) / orig));
-        px[i] = px[i] * sc;
-        px[i + 1] = px[i + 1] * sc;
-        px[i + 2] = px[i + 2] * sc;
+      const d = orig - col[x] / div;
+      if (d > thresh || d < -thresh) {
+        const adj = Math.max(-lim, Math.min(lim, amount * (d > 0 ? d - thresh : d + thresh)));
+        px[i] = Math.max(0, Math.min(255, px[i] + adj));
+        px[i + 1] = Math.max(0, Math.min(255, px[i + 1] + adj));
+        px[i + 2] = Math.max(0, Math.min(255, px[i + 2] + adj));
       }
     }
     const yOut = Math.max(0, y - rad);
@@ -190,7 +188,7 @@ function sharpenPass(px, tw, th, rad, amount, thresh) {
   }
 }
 
-// Upgrade an uploaded photo to 4K: smoother upscale, richer colour, sharper edges.
+// Upgrade an uploaded photo to 4K: smooth upscale, natural colour, clean edges.
 function enhancePhoto(img) {
   const sw = img.naturalWidth || img.width;
   const sh = img.naturalHeight || img.height;
@@ -212,23 +210,10 @@ function enhancePhoto(img) {
     th = Math.max(1, Math.round(th * k));
   }
 
-  // Grow the photo in small steps so the 4K copy stays smooth.
-  let cw = sw;
-  let ch = sh;
-  let src = img;
-  for (let step = 0; step < 8 && (cw < tw || ch < th); step++) {
-    const nw = Math.min(tw, cw * 2);
-    const nh = Math.max(1, Math.round((nw * th) / tw));
-    const c = makeCanvas(nw, nh);
-    smoothDraw(c.getContext("2d"), src, cw, ch, nw, nh);
-    src = c;
-    cw = nw;
-    ch = nh;
-  }
-
+  // One high-quality scale keeps more detail than many small steps.
   const out = makeCanvas(tw, th);
   const g = out.getContext("2d", { willReadFrequently: true });
-  smoothDraw(g, src, cw, ch, tw, th);
+  smoothDraw(g, img, sw, sh, tw, th);
 
   let data;
   try {
@@ -267,9 +252,9 @@ function enhancePhoto(img) {
     hi = 255;
   }
   const span = hi - lo;
-  const stretch = 0.65;
+  const stretch = 0.4;
 
-  // Colour: stronger vibrance (more on dull pixels), contrast bump and a small lift.
+  // Colour: a light vibrance lift (more on dull pixels) and a small contrast bump.
   for (let i = 0; i < px.length; i += 4) {
     let r = px[i];
     let gg = px[i + 1];
@@ -283,15 +268,18 @@ function enhancePhoto(img) {
     const mx = Math.max(r, gg, b);
     const mn = Math.min(r, gg, b);
     const sat = mx > 0 ? (mx - mn) / mx : 0;
-    const k = 1.24 + 0.2 * (1 - sat);
-    px[i] = 128 + (y + (r - y) * k - 128) * 1.07 + 2;
-    px[i + 1] = 128 + (y + (gg - y) * k - 128) * 1.07 + 2;
-    px[i + 2] = 128 + (y + (b - y) * k - 128) * 1.07 + 2;
+    const k = 1.08 + 0.1 * (1 - sat);
+    px[i] = 128 + (y + (r - y) * k - 128) * 1.03;
+    px[i + 1] = 128 + (y + (gg - y) * k - 128) * 1.03;
+    px[i + 2] = 128 + (y + (b - y) * k - 128) * 1.03;
   }
 
-  // Sharpen: a fine pass for edges and a wide pass for local contrast (clarity).
-  sharpenPass(px, tw, th, Math.max(1, Math.round(tw / 1280)), 1.15, 2);
-  sharpenPass(px, tw, th, Math.max(6, Math.round(tw / 220)), 0.38, 1);
+  // Sharpen: one clean pass. Small photos that were scaled up a lot get a wider
+  // pass, so they look defined. Flat areas stay smooth.
+  const up = Math.max(tw / sw, th / sh, 1);
+  const rad = Math.max(2, Math.min(12, Math.round(1.3 * up + 1)));
+  const thresh = Math.max(2, Math.round(6 / Math.sqrt(up)));
+  sharpenPass(px, tw, th, rad, 0.75, thresh);
   g.putImageData(data, 0, 0);
   return out;
 }
