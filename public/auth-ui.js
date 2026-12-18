@@ -141,8 +141,12 @@ return { button, note, free: trial.free === true };
 }
 function setTrialNote(text, free) {
 if (auth.premiumTrialTag) {
+if (text) {
 auth.premiumTrialTag.textContent = free ? "Free trial" : "Trial offer";
-auth.premiumTrialTag.hidden = !text;
+auth.premiumTrialTag.hidden = false;
+} else {
+auth.premiumTrialTag.hidden = true;
+}
 }
 if (!auth.premiumTrial) return;
 auth.premiumTrial.textContent = text || "";
