@@ -16,7 +16,7 @@ signInBtn: document.getElementById("signInBtn"),
 signOutBtn: document.getElementById("signOutBtn"),
 emailLabel: document.getElementById("accountEmail"),
 premiumBtn: document.getElementById("premiumBtn"),
-premiumBadge: document.getElementById("premiumBadge"),
+removeWatermarkBtn: document.getElementById("removeWatermarkBtn"),
 premiumDialog: document.getElementById("premiumDialog"),
 premiumClose: document.getElementById("premiumClose"),
 premiumSubscribe: document.getElementById("premiumSubscribe"),
@@ -63,8 +63,8 @@ if (!authUser) setPremium(false);
 }
 function setPremium(on) {
 D.state.premium = on === true;
-auth.premiumBadge.hidden = !D.state.premium;
 auth.premiumBtn.hidden = D.state.premium;
+if (auth.removeWatermarkBtn) auth.removeWatermarkBtn.hidden = D.state.premium;
 D.render();
 }
 async function refreshPremium(fresh) {
@@ -116,7 +116,7 @@ const label = planLabel(data.plan);
 if (label) auth.premiumSubscribe.textContent = label;
 } catch {}
 }
-function openPremium() {
+export function openPremium() {
 if (!auth.premiumDialog) return;
 premiumMessage("", "");
 auth.premiumSubscribe.disabled = false;
@@ -238,6 +238,7 @@ D = deps;
 if (!auth.dialog) return;
 auth.signInBtn.addEventListener("click", () => openAuth());
 auth.premiumBtn.addEventListener("click", openPremium);
+if (auth.removeWatermarkBtn) auth.removeWatermarkBtn.addEventListener("click", openPremium);
 if (auth.premiumDialog) {
 auth.premiumSubscribe.addEventListener("click", startPremium);
 auth.premiumClose.addEventListener("click", () => auth.premiumDialog.close());

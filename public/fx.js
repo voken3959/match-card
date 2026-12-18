@@ -1,5 +1,5 @@
 /* Small visual effects: a light sweep on the card and paper confetti on success. */
-const COLORS = ["#d2572a", "#e3b257", "#1f4737", "#c98f5a", "#fff8ea"];
+const COLORS = ["#e26635", "#e6b862", "#f0e2c8", "#9fc2ad", "#fff6e6"];
 
 function reduced() {
   return Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);

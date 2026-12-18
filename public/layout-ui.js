@@ -1,5 +1,6 @@
 /* Premium layout editor: drag to move, corner dot to resize. */
 import { LAYOUT_ORDER } from "./layout.js";
+import { openPremium } from "./auth-ui.js";
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
@@ -37,7 +38,7 @@ export function initLayoutEditor({ canvas, state, W, H, getLayoutItems, render }
       layoutSelected = null;
       layoutDrag = null;
     }
-    const showBar = Boolean(state.premium && state.match);
+    const showBar = Boolean(state.match);
     if (!showBar) {
       layoutEditing = false;
       layoutSelected = null;
@@ -48,6 +49,19 @@ export function initLayoutEditor({ canvas, state, W, H, getLayoutItems, render }
       return;
     }
     lay.bar.hidden = false;
+    if (!state.premium) {
+      lay.edit.textContent = "Use with Premium";
+      lay.edit.classList.remove("ghost", "primary");
+      lay.edit.classList.add("premium");
+      lay.edit.setAttribute("aria-label", "Use with Premium to move and resize any part of the card");
+      lay.hint.textContent = "Move and resize any part of the card.";
+      lay.reset.hidden = true;
+      lay.overlay.hidden = true;
+      for (const el of layoutBoxes.values()) el.hidden = true;
+      return;
+    }
+    lay.edit.removeAttribute("aria-label");
+    lay.edit.classList.remove("premium");
     lay.edit.textContent = layoutEditing ? "Done" : "Edit layout";
     lay.edit.classList.toggle("primary", layoutEditing);
     lay.edit.classList.toggle("ghost", !layoutEditing);
@@ -241,6 +255,10 @@ export function initLayoutEditor({ canvas, state, W, H, getLayoutItems, render }
     layoutBoxes.set(id, el);
   }
   lay.edit.addEventListener("click", () => {
+    if (!state.premium) {
+      if (state.match) openPremium();
+      return;
+    }
     if (layoutEditing) endLayoutEdit();
     else startLayoutEdit();
   });

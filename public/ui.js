@@ -5,8 +5,10 @@ import { initLayoutEditor } from "./layout-ui.js";
 import { enhancePhoto, makeCanvas } from "./photo.js";
 import { createBgUI } from "./bg-ui.js";
 import { cardMade, cardDownloaded } from "./fx.js";
+import { createLimits } from "./limits.js";
 
 state.premium = false;
+const limits = createLimits(state);
 
 function setStatus(kind, message) {
   const el = els.status;
@@ -102,7 +104,7 @@ function updateMatchUI() {
 }
 
 function updateDownload() {
-  els.download.disabled = !state.match;
+  limits.sync();
 }
 
 function updateCrestUI() {
@@ -233,7 +235,7 @@ const CARD_EXPORT_H = 3840;
 
 async function download() {
   if (!state.match || els.download.disabled) return;
-  els.download.disabled = true;
+  limits.setBusy(true);
   setStatus("loading", "Making the 4K PNG…");
   await new Promise((r) => setTimeout(r, 30));
   try {
@@ -253,11 +255,12 @@ async function download() {
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 10000);
     setStatus("ok", "");
+    limits.record();
     cardDownloaded();
   } catch {
     setStatus("error", "Could not make the PNG. Try again.");
   } finally {
-    els.download.disabled = false;
+    limits.setBusy(false);
   }
 }
 
@@ -331,7 +334,11 @@ async function init() {
   buildSamples();
   bindEvents();
   const syncLayoutUI = initLayoutEditor({ canvas, state, W, H, getLayoutItems, render });
-  setAfterRender(syncLayoutUI);
+  limits.bind();
+  setAfterRender(() => {
+    syncLayoutUI();
+    limits.sync();
+  });
   initAuth({ els, state, render, setStatus });
   try {
     const res = await fetch("/backgrounds/backgrounds.json");

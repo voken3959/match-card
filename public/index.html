@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light">
-  <meta name="theme-color" content="#f2e8d5">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0c1210">
   <title>FSRM — Football Score Result Maker</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/fonts/playfair-400.woff2" as="font" type="font/woff2" crossorigin>
@@ -20,13 +20,6 @@
     <header class="masthead">
       <div class="masthead-top">
         <div class="brand">
-          <span class="brand-mark" aria-hidden="true">
-            <svg viewBox="0 0 40 40" fill="none">
-              <circle cx="20" cy="20" r="18" stroke="currentColor" stroke-width="1.8"/>
-              <polygon points="20,13.5 25.3,17.4 23.3,23.7 16.7,23.7 14.7,17.4" fill="#e3b257"/>
-              <path d="M20 13.5V5M25.3 17.4l7.1-2.3M23.3 23.7l4.5 5.8M16.7 23.7l-4.5 5.8M14.7 17.4L7.6 15.1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
-            </svg>
-          </span>
           <div class="brand-text">
             <p class="eyebrow">Football Score Result Maker</p>
             <h1>FSRM</h1>
@@ -35,7 +28,6 @@
         <div class="account" aria-label="Account">
           <button type="button" id="signInBtn" class="btn ghost small">Sign in</button>
           <button type="button" id="premiumBtn" class="btn premium small" title="Premium removes the watermark">Go Premium</button>
-          <span id="premiumBadge" class="premium-badge" hidden>Premium</span>
           <span id="accountEmail" class="account-email" hidden></span>
           <button type="button" id="signOutBtn" class="btn ghost small" hidden>Sign out</button>
         </div>
@@ -90,10 +82,9 @@
           </div>
         </div>
         <div class="canvas-wrap">
-          <canvas id="card" width="1080" height="1350" aria-label="Score card preview"></canvas>
+          <canvas id="card" width="1080" height="1350" draggable="false" aria-label="Score card preview"></canvas>
           <div id="layoutOverlay" class="layout-overlay" hidden></div>
         </div>
-        <p class="stage-note">Live preview</p>
       </div>
     </section>
 
@@ -119,8 +110,12 @@
           <span class="step-dot" aria-hidden="true">3</span>
           <h2>Save your card</h2>
         </div>
-        <button type="button" id="download" class="btn primary big" disabled>Download 4K PNG</button>
-        <span class="hint">PNG · 3072 × 3840 px</span>
+        <button type="button" id="download" class="btn primary big" aria-describedby="freeLimit" disabled>Download 4K PNG</button>
+        <div class="save-foot">
+          <span id="exportHint" class="hint">PNG · 3072 × 3840 px</span>
+          <button type="button" id="removeWatermarkBtn" class="btn ghost small">Remove watermark</button>
+        </div>
+        <p id="freeLimit" class="limit-note" aria-live="polite" aria-atomic="true"><strong id="dailyCount">0/3</strong> daily downloads</p>
       </div>
     </section>
   </main>
@@ -175,7 +170,7 @@
         </li>
         <li>
           <strong>Unlimited creations</strong>
-          <span>Make as many cards as you like. Free users get 3 creations a day.</span>
+          <span>Make as many cards as you like. Free users get 3 downloads a day.</span>
         </li>
         <li>
           <strong>All card options</strong>

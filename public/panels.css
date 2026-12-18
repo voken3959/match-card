@@ -10,7 +10,7 @@
   font: inherit;
   color: inherit;
   text-align: left;
-  background: #fffdf8;
+  background: var(--card-2);
   border: 1.5px solid var(--line);
   border-radius: 14px;
   padding: 6px 6px 7px;
@@ -22,13 +22,13 @@
 }
 .bg-tile:hover {
   transform: translateY(-3px);
-  border-color: rgba(28, 43, 35, 0.36);
-  box-shadow: 0 12px 22px rgba(74, 53, 23, 0.14);
+  border-color: rgba(230, 184, 98, 0.45);
+  box-shadow: 0 12px 24px rgba(0, 0, 0, 0.38);
 }
 .bg-tile:active { transform: translateY(-1px) scale(0.99); }
 .bg-tile.selected {
   border-color: var(--orange);
-  box-shadow: 0 0 0 3px rgba(210, 87, 42, 0.14), 0 10px 20px rgba(74, 53, 23, 0.12);
+  box-shadow: 0 0 0 3px rgba(226, 102, 53, 0.20), 0 10px 22px rgba(0, 0, 0, 0.35);
 }
 .bg-tile.selected::after {
   content: "✓";
@@ -37,18 +37,18 @@
   width: 23px; height: 23px;
   border-radius: 50%;
   background: var(--orange);
-  color: var(--cream);
+  color: #1c120c;
   font-size: 12px;
   font-weight: 700;
   line-height: 23px;
   text-align: center;
-  box-shadow: 0 3px 8px rgba(74, 53, 23, 0.25), 0 0 0 2px var(--card);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.4), 0 0 0 2px var(--card);
 }
 .bg-thumb {
   aspect-ratio: 4 / 5;
   border-radius: 9px;
   overflow: hidden;
-  background: #e9e0ce;
+  background: #0b110e;
   display: block;
 }
 .bg-thumb canvas, .bg-thumb img { width: 100%; height: 100%; display: block; object-fit: cover; }
@@ -65,7 +65,7 @@
   display: grid;
   place-items: center;
   border: 1.5px dashed var(--line-strong);
-  background: rgba(28, 43, 35, 0.025);
+  background: rgba(255, 246, 230, 0.03);
   color: var(--muted);
   font-size: 0;
 }
@@ -75,13 +75,13 @@
   display: grid;
   place-items: center;
   border-radius: 50%;
-  background: rgba(28, 43, 35, 0.07);
+  background: rgba(255, 246, 230, 0.08);
   font-size: 24px;
   line-height: 1;
   transition: background-color 0.2s, color 0.2s, transform 0.2s;
 }
-.bg-tile.upload:hover .bg-thumb { border-color: var(--orange); background: rgba(210, 87, 42, 0.05); }
-.bg-tile.upload:hover .bg-thumb::before { background: var(--orange); color: var(--cream); transform: rotate(90deg); }
+.bg-tile.upload:hover .bg-thumb { border-color: var(--orange); background: rgba(226, 102, 53, 0.08); }
+.bg-tile.upload:hover .bg-thumb::before { background: var(--orange); color: #1c120c; transform: rotate(90deg); }
 .bg-tile.upload .bg-name { font-size: 11px; padding: 0 1px; }
 
 /* ---------- photo controls ---------- */
@@ -117,17 +117,17 @@
   -webkit-appearance: none;
   width: 18px; height: 18px;
   border-radius: 50%;
-  background: var(--green);
-  border: 2px solid var(--cream);
-  box-shadow: 0 2px 6px rgba(74, 53, 23, 0.3);
+  background: var(--cta);
+  border: 2px solid var(--card);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
   cursor: grab;
 }
 .zoom-row input[type="range"]::-moz-range-thumb {
   width: 16px; height: 16px;
   border-radius: 50%;
-  background: var(--green);
-  border: 2px solid var(--cream);
-  box-shadow: 0 2px 6px rgba(74, 53, 23, 0.3);
+  background: var(--cta);
+  border: 2px solid var(--card);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
   cursor: grab;
 }
 .photo-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
@@ -141,14 +141,25 @@
   border-top: 1px dashed var(--line-strong);
 }
 .actions .btn.big { width: 100%; letter-spacing: 0.01em; }
-.actions .hint {
-  align-self: flex-end;
+.save-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.save-foot .hint {
   font-family: "Montserrat", sans-serif;
   font-size: 11px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--faint);
 }
+.limit-note { margin: 0; font-size: 12.5px; color: var(--muted); }
+.limit-note strong { color: var(--ink); font-weight: 600; }
+.limit-note.limit-hit strong { color: var(--orange-soft); }
+.limit-note[hidden] { display: none; }
+#removeWatermarkBtn[hidden] { display: none; }
 
 /* ---------- card stage ---------- */
 .stage {
@@ -170,7 +181,7 @@
   aspect-ratio: 1;
   transform: translate(-50%, -50%);
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(227, 178, 87, 0.34), rgba(227, 178, 87, 0.10) 46%, transparent 68%);
+  background: radial-gradient(circle, rgba(230, 184, 98, 0.17), rgba(230, 184, 98, 0.05) 46%, transparent 68%);
   filter: blur(8px);
   pointer-events: none;
   animation: breathe 7s ease-in-out infinite;
@@ -184,7 +195,7 @@
   aspect-ratio: 1;
   transform: translate(-50%, -50%);
   border-radius: 50%;
-  border: 1px dashed rgba(31, 71, 55, 0.16);
+  border: 1px dashed rgba(245, 237, 221, 0.10);
   pointer-events: none;
 }
 .stage-inner {
@@ -198,12 +209,12 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  background: rgba(255, 250, 240, 0.78);
-  border: 1px solid var(--line);
+  background: rgba(23, 32, 27, 0.84);
+  border: 1px solid var(--line-strong);
   border-radius: 14px;
   padding: 8px 9px 8px 15px;
   backdrop-filter: blur(8px);
-  box-shadow: 0 6px 18px rgba(74, 53, 23, 0.07);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.34);
 }
 .layout-bar[hidden] { display: none; }
 .layout-bar .hint { flex: 1 1 160px; min-width: 0; color: var(--muted); font-size: 12.5px; line-height: 1.35; }
@@ -212,14 +223,17 @@
 .canvas-wrap {
   position: relative;
   width: 100%;
-  border: 8px solid var(--card);
+  border: 8px solid #222d26;
   border-radius: 26px;
   overflow: hidden;
-  background: #1c2b23;
+  background: #0a0f0c;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
   box-shadow:
-    0 34px 70px rgba(63, 44, 18, 0.26),
-    0 10px 22px rgba(63, 44, 18, 0.16),
-    0 0 0 1px rgba(28, 43, 35, 0.12);
+    0 34px 80px rgba(0, 0, 0, 0.56),
+    0 10px 24px rgba(0, 0, 0, 0.40),
+    0 0 0 1px rgba(245, 237, 221, 0.13);
 }
 #card {
   display: block;
@@ -227,28 +241,33 @@
   height: auto;
   aspect-ratio: 4 / 5;
   user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: none;
+  -webkit-touch-callout: none;
+  pointer-events: none;
   border-radius: 16px;
 }
-.stage-note {
-  margin: 0;
-  align-self: center;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
+.preview-marks {
+  position: absolute;
+  inset: -32%;
+  z-index: 2;
+  pointer-events: none;
+  user-select: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-evenly;
+  overflow: hidden;
+  transform: rotate(-24deg);
   font-family: "Montserrat", sans-serif;
-  font-weight: 600;
-  font-size: 11px;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--muted);
+  font-weight: 800;
+  font-size: clamp(16px, 2.1vw, 25px);
+  letter-spacing: 0.3em;
+  line-height: 1;
+  white-space: nowrap;
+  color: rgba(255, 246, 230, 0.13);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.22);
 }
-.stage-note::before {
-  content: "";
-  width: 6px; height: 6px;
-  border-radius: 50%;
-  background: var(--orange);
-  box-shadow: 0 0 0 3px rgba(210, 87, 42, 0.16);
-}
+.preview-row { text-align: center; white-space: nowrap; }
 
 /* ---------- premium layout editor ---------- */
 .layout-overlay {
@@ -315,7 +334,7 @@
 /* ---------- responsive ---------- */
 @media (max-width: 940px) {
   .app {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     grid-template-areas: "masthead" "setup" "stage" "customize";
     gap: 18px;
     padding: 22px 18px 48px;
@@ -330,8 +349,6 @@
 @media (max-width: 520px) {
   body { font-size: 15px; }
   .masthead-top { align-items: flex-start; }
-  .brand-mark { width: 44px; height: 44px; }
-  .brand-mark svg { width: 30px; height: 30px; }
   .brand h1 { font-size: 36px; }
   .tagline { font-size: 14px; margin-top: 10px; }
   .sheet { padding: 17px; border-radius: 18px; }
@@ -343,7 +360,9 @@
   .bg-name { font-size: 11px; }
   .layout-bar { padding: 8px 9px 8px 12px; gap: 8px; }
   .layout-bar .hint { flex: 1 1 0; font-size: 12px; }
-  .actions .hint { align-self: center; }
+  .save-foot .hint { flex-basis: 100%; }
+  .save-foot #removeWatermarkBtn { width: 100%; }
+  .preview-marks { font-size: clamp(15px, 4.2vw, 22px); }
 }
 @media (max-width: 520px), (pointer: coarse) {
   .btn.small { min-height: 40px; padding: 9px 14px; }
