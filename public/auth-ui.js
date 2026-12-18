@@ -122,7 +122,8 @@ function trialLabels(trial, plan) {
 if (!trial || trial.active !== true) return null;
 const period = trialPeriod(trial);
 const regular = trial.regular || plan;
-const after = regular && regular.amount > 0 ? `${moneyLabel(regular.amount, regular.currency)} ${everyLabel(regular.interval, regular.intervalCount)}` : "";
+if (!regular || !(regular.amount > 0) || !regular.currency || !regular.interval) return null;
+const after = `${moneyLabel(regular.amount, regular.currency)} ${everyLabel(regular.interval, regular.intervalCount)}`;
 const trialMoney = moneyLabel(trial.amount, trial.currency);
 let button = "";
 let note = "";
@@ -134,8 +135,7 @@ if (!trialMoney) return null;
 button = period ? `Start ${period.short} trial for ${trialMoney}` : `Start trial for ${trialMoney}`;
 note = period ? `${trialMoney} for ${period.text}.` : `${trialMoney} trial.`;
 }
-if (after) note += ` Then ${after}.`;
-note += " Cancel anytime.";
+note += ` Then ${after}.`;
 return { button, note, free: trial.free === true };
 }
 function setTrialNote(text, free) {

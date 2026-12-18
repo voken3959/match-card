@@ -54,7 +54,12 @@ async function stripe(method, path, params, version) {
   try {
     data = await res.json();
   } catch {}
-  if (!res.ok) throw new Error(data?.error?.message || `Stripe HTTP ${res.status}`);
+  if (!res.ok) {
+    const err = new Error(data?.error?.message || `Stripe HTTP ${res.status}`);
+    err.status = res.status;
+    err.code = data?.error?.code || "";
+    throw err;
+  }
   return data;
 }
 
@@ -92,6 +97,8 @@ async function lookup(email) {
     );
     for (const sub of subs?.data || []) {
       if (!PAID_STATUSES.has(sub.status)) continue;
+      const metaEmail = String(sub.metadata?.email || "").trim().toLowerCase();
+      if (metaEmail && metaEmail === email) return true;
       const items = sub.items?.data || [];
       if (
         items.some(
@@ -145,12 +152,14 @@ async function planInfo() {
 }
 
 const trialCache = (globalThis.__fsrmTrialCache ||= { exp: 0, val: null });
+let trialFailed = false;
 
 // Details of the Stripe trial offer used at checkout. Null when it is off or not found.
 async function trialInfo() {
   if (!premiumReady()) return null;
   if (trialCache.exp > Date.now()) return trialCache.val;
   let val = null;
+  let definitive = false;
   try {
     const id = trialOfferId();
     if (!/^to_[A-Za-z0-9]+$/.test(id)) throw new Error("bad trial offer id");
@@ -160,13 +169,14 @@ async function trialInfo() {
       null,
       TRIAL_API_VERSION
     );
+    definitive = true;
+    const transitionId = t?.end_behavior?.transition?.price || "";
     if (t && t.active !== false) {
       const trialPrice =
         typeof t.price === "string"
           ? await stripe("GET", `/v1/prices/${encodeURIComponent(t.price)}`)
           : t.price;
       const tp = priceInfo(trialPrice);
-      const transitionId = t.end_behavior?.transition?.price || "";
       let regular = null;
       if (transitionId && transitionId !== priceId()) {
         try {
@@ -194,12 +204,27 @@ async function trialInfo() {
           transitionPriceId: transitionId || "",
         };
       }
+    } else if (t) {
+      val = { active: false, transitionPriceId: transitionId };
     }
   } catch (e) {
-    console.error("premium trial lookup failed:", e?.message || e);
+    const missing = e?.status === 404 || e?.code === "resource_missing";
+    if (missing) {
+      definitive = true;
+      val = null;
+    } else {
+      console.error("premium trial lookup failed:", e?.message || e);
+      if (trialCache.val) {
+        val = trialCache.val;
+      } else {
+        trialFailed = true;
+        val = null;
+      }
+    }
   }
+  if (definitive) trialFailed = false;
   trialCache.val = val;
-  trialCache.exp = Date.now() + (val ? PLAN_TTL_MS : 60_000);
+  trialCache.exp = Date.now() + (definitive && val ? PLAN_TTL_MS : 60_000);
   return val;
 }
 
@@ -224,7 +249,12 @@ export function mountPremium(app, sessionEmail) {
   router.get("/plan", async (req, res) => {
     res.set("Cache-Control", "no-store");
     const [plan, trial] = await Promise.all([planInfo(), trialInfo()]);
-    res.json({ plan, trial });
+    let publicTrial = null;
+    if (trial?.active) {
+      const { transitionPriceId, ...rest } = trial;
+      publicTrial = rest;
+    }
+    res.json({ plan, trial: publicTrial });
   });
 
   router.post("/checkout", async (req, res) => {
@@ -240,6 +270,7 @@ export function mountPremium(app, sessionEmail) {
     }
     try {
       const trial = await trialInfo();
+      if (!trial && trialFailed) throw new Error("trial lookup failed");
       const urls = {
         success_url: `${originOf(req)}/?premium=success&session_id={CHECKOUT_SESSION_ID}`,
         cancel_url: `${originOf(req)}/?premium=cancel`,
@@ -260,7 +291,6 @@ export function mountPremium(app, sessionEmail) {
               "items[0][subscription][billing_mode][type]": "flexible",
               "items[0][subscription][items][0][current_trial][trial_offer]": trialOfferId(),
               "items[0][subscription][items][0][quantity]": "1",
-              "items[0][subscription][metadata][email]": email,
               ...urls,
             },
             TRIAL_CHECKOUT_API_VERSION
