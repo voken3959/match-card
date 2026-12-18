@@ -385,15 +385,13 @@ function gradePhoto(px, stretch, vib, dull, contrast) {
 }
 
 // Light pixel fix for small photos: a crisp Lanczos upscale that keeps true colours,
-// then two clean sharpen passes (fine edges, then a little local contrast) and a light
-// tone lift. Every pixel comes from the photo. Nothing is redrawn or guessed.
+// then one clean, light sharpen pass and a small tone lift. Every pixel comes from
+// the photo. Nothing is redrawn or guessed.
 function pixelEnhance(img, x0, y0, cw, ch) {
   const px = lanczosUpscale(img, x0, y0, cw, ch, 4);
   const up = Math.max(UPLOAD_FULL_W / cw, UPLOAD_FULL_H / ch, 1);
   const fine = Math.max(2, Math.min(6, Math.round(up * 0.75)));
-  const wide = Math.max(8, Math.min(24, Math.round(up * 2.4)));
-  sharpenPass(px, UPLOAD_FULL_W, UPLOAD_FULL_H, fine, 1.15, 2, 36);
-  sharpenPass(px, UPLOAD_FULL_W, UPLOAD_FULL_H, wide, 0.45, 5, 28);
+  sharpenPass(px, UPLOAD_FULL_W, UPLOAD_FULL_H, fine, 0.85, 3, 26);
   gradePhoto(px, 0.4, 1.08, 0.1, 1.03);
   const out = makeCanvas(UPLOAD_FULL_W, UPLOAD_FULL_H);
   const g = out.getContext("2d");
