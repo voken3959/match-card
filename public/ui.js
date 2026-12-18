@@ -12,6 +12,7 @@ import {
   render,
   renderTo,
 } from "./app.js";
+import { aiUpscale } from "./upscale.js";
 import { initAuth } from "./auth-ui.js";
 
 state.premium = false;
@@ -122,8 +123,10 @@ async function chooseBg(bg) {
   render();
 }
 
-const UPLOAD_LONG = 3840;
-const UPLOAD_MAX_AREA = 12000000;
+const UPLOAD_FULL_W = 3072;
+const UPLOAD_FULL_H = 3840;
+// Photos up to 2 MP get the AI 4x upscale. Larger photos already hold detail.
+const AI_CROP_MAX = 2000000;
 
 function makeCanvas(w, h) {
   const c = document.createElement("canvas");
@@ -132,10 +135,10 @@ function makeCanvas(w, h) {
   return c;
 }
 
-function smoothDraw(g, src, sw, sh, dw, dh) {
+function smoothDraw(g, src, sx, sy, sw, sh, dx, dy, dw, dh) {
   g.imageSmoothingEnabled = true;
   g.imageSmoothingQuality = "high";
-  g.drawImage(src, 0, 0, sw, sh, 0, 0, dw, dh);
+  g.drawImage(src, sx, sy, sw, sh, dx, dy, dw, dh);
 }
 
 // Clean unsharp mask on brightness: add back the difference from a small blur.
@@ -188,78 +191,43 @@ function sharpenPass(px, tw, th, rad, amount, thresh) {
   }
 }
 
-// Upgrade an uploaded photo to 4K: smooth upscale, natural colour, clean edges.
-function enhancePhoto(img) {
-  const sw = img.naturalWidth || img.width;
-  const sh = img.naturalHeight || img.height;
-  if (!sw || !sh) return null;
-  let tw;
-  let th;
-  if (sw >= sh) {
-    tw = UPLOAD_LONG;
-    th = Math.round((sh * UPLOAD_LONG) / sw);
-  } else {
-    th = UPLOAD_LONG;
-    tw = Math.round((sw * UPLOAD_LONG) / sh);
-  }
-  tw = Math.max(1, tw);
-  th = Math.max(1, th);
-  if (tw * th > UPLOAD_MAX_AREA) {
-    const k = Math.sqrt(UPLOAD_MAX_AREA / (tw * th));
-    tw = Math.max(1, Math.round(tw * k));
-    th = Math.max(1, Math.round(th * k));
-  }
-
-  // One high-quality scale keeps more detail than many small steps.
-  const out = makeCanvas(tw, th);
-  const g = out.getContext("2d", { willReadFrequently: true });
-  smoothDraw(g, img, sw, sh, tw, th);
-
-  let data;
-  try {
-    data = g.getImageData(0, 0, tw, th);
-  } catch {
-    return out;
-  }
-  const px = data.data;
-  const n = tw * th;
-
-  // Auto levels: find the dark and bright ends, then stretch the tones a little.
-  const hist = new Uint32Array(256);
-  for (let i = 0; i < px.length; i += 4) {
-    hist[Math.round(0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2])]++;
-  }
+// Tones and colour: light auto levels, a vibrance lift (more on dull pixels) and a small contrast bump.
+function gradePhoto(px, stretch, vib, dull, contrast) {
+  const n = px.length / 4;
   let lo = 0;
   let hi = 255;
-  let acc = 0;
-  for (let v = 0; v < 256; v++) {
-    acc += hist[v];
-    if (acc >= n * 0.004) {
-      lo = v;
-      break;
+  if (stretch > 0) {
+    const hist = new Uint32Array(256);
+    for (let i = 0; i < px.length; i += 4) {
+      hist[Math.round(0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2])]++;
     }
-  }
-  acc = 0;
-  for (let v = 255; v >= 0; v--) {
-    acc += hist[v];
-    if (acc >= n * 0.004) {
-      hi = v;
-      break;
+    let acc = 0;
+    for (let v = 0; v < 256; v++) {
+      acc += hist[v];
+      if (acc >= n * 0.004) {
+        lo = v;
+        break;
+      }
     }
-  }
-  if (hi - lo < 24) {
-    lo = 0;
-    hi = 255;
+    acc = 0;
+    for (let v = 255; v >= 0; v--) {
+      acc += hist[v];
+      if (acc >= n * 0.004) {
+        hi = v;
+        break;
+      }
+    }
+    if (hi - lo < 24) {
+      lo = 0;
+      hi = 255;
+    }
   }
   const span = hi - lo;
-  const stretch = 0.4;
-
-  // Colour: a light vibrance lift (more on dull pixels) and a small contrast bump.
   for (let i = 0; i < px.length; i += 4) {
     let r = px[i];
     let gg = px[i + 1];
     let b = px[i + 2];
-    if (span > 24) {
+    if (stretch > 0 && span > 24) {
       r += ((r - lo) * (255 / span) - r) * stretch;
       gg += ((gg - lo) * (255 / span) - gg) * stretch;
       b += ((b - lo) * (255 / span) - b) * stretch;
@@ -268,21 +236,86 @@ function enhancePhoto(img) {
     const mx = Math.max(r, gg, b);
     const mn = Math.min(r, gg, b);
     const sat = mx > 0 ? (mx - mn) / mx : 0;
-    const k = 1.08 + 0.1 * (1 - sat);
-    px[i] = 128 + (y + (r - y) * k - 128) * 1.03;
-    px[i + 1] = 128 + (y + (gg - y) * k - 128) * 1.03;
-    px[i + 2] = 128 + (y + (b - y) * k - 128) * 1.03;
+    const k = vib + dull * (1 - sat);
+    px[i] = 128 + (y + (r - y) * k - 128) * contrast;
+    px[i + 1] = 128 + (y + (gg - y) * k - 128) * contrast;
+    px[i + 2] = 128 + (y + (b - y) * k - 128) * contrast;
   }
+}
 
-  // Sharpen: one clean pass. Small photos that were scaled up a lot get a wider
+// Plain high-quality scale of the card crop, with light tone, colour and sharpening.
+function classicEnhance(img, x0, y0, cw, ch) {
+  const out = makeCanvas(UPLOAD_FULL_W, UPLOAD_FULL_H);
+  const g = out.getContext("2d", { willReadFrequently: true });
+  smoothDraw(g, img, x0, y0, cw, ch, 0, 0, UPLOAD_FULL_W, UPLOAD_FULL_H);
+
+  let data;
+  try {
+    data = g.getImageData(0, 0, UPLOAD_FULL_W, UPLOAD_FULL_H);
+  } catch {
+    return out;
+  }
+  const px = data.data;
+  gradePhoto(px, 0.4, 1.08, 0.1, 1.03);
+
+  // One clean sharpen pass. Small photos that were scaled up a lot get a wider
   // pass, so they look defined. Flat areas stay smooth.
-  const up = Math.max(tw / sw, th / sh, 1);
+  const up = Math.max(UPLOAD_FULL_W / cw, UPLOAD_FULL_H / ch, 1);
   const rad = Math.max(2, Math.min(12, Math.round(1.3 * up + 1)));
   const thresh = Math.max(2, Math.round(6 / Math.sqrt(up)));
-  sharpenPass(px, tw, th, rad, 0.75, thresh);
+  sharpenPass(px, UPLOAD_FULL_W, UPLOAD_FULL_H, rad, 0.75, thresh);
   g.putImageData(data, 0, 0);
   return out;
 }
+
+// Upgrade an uploaded photo. Small photos get a real 4K upscale with a local AI
+// model (new detail, not just bigger pixels). Larger photos keep their own detail.
+// The result is the centre part the card shows at 100% zoom, up to 3072 x 3840.
+async function enhancePhoto(img, onStatus) {
+  const iw = img.naturalWidth || img.width;
+  const ih = img.naturalHeight || img.height;
+  if (!iw || !ih) return null;
+  const ratio = 4 / 5; // card shape
+  const cw = Math.min(iw, Math.max(1, Math.round(ih * ratio)));
+  const ch = Math.min(ih, Math.max(1, Math.round(iw / ratio)));
+  const x0 = Math.round((iw - cw) / 2);
+  const y0 = Math.round((ih - ch) / 2);
+
+  if (cw * ch <= AI_CROP_MAX) {
+    try {
+      const s = Math.min(1, UPLOAD_FULL_W / 4 / cw, UPLOAD_FULL_H / 4 / ch);
+      const aw = Math.max(1, Math.floor(cw * s));
+      const ah = Math.max(1, Math.floor(ch * s));
+      const input = makeCanvas(aw, ah);
+      smoothDraw(input.getContext("2d"), img, x0, y0, cw, ch, 0, 0, aw, ah);
+      const out = await aiUpscale(input, (frac, phase) => {
+        if (!onStatus) return;
+        const pct = Math.round(frac * 100);
+        onStatus(
+          phase === "load"
+            ? `Loading the 4K photo tool… ${pct}%`
+            : `Making your photo 4K… ${pct}%`
+        );
+      });
+      if (out) {
+        // The model already restores edges: add only a light colour lift.
+        try {
+          const g = out.getContext("2d", { willReadFrequently: true });
+          const d = g.getImageData(0, 0, out.width, out.height);
+          gradePhoto(d.data, 0, 1.05, 0.06, 1.02);
+          g.putImageData(d, 0, 0);
+        } catch {}
+        return out;
+      }
+    } catch {
+      // The AI tool could not load or run. Use the classic path below.
+    }
+  }
+  if (onStatus) onStatus("Making your photo 4K…");
+  return classicEnhance(img, x0, y0, cw, ch);
+}
+
+let uploadSeq = 0;
 
 async function onFile(file) {
   if (!file) return;
@@ -311,14 +344,18 @@ async function onFile(file) {
     setStatus("error", "Could not open that image. Try another photo.");
     return;
   }
+  const seq = ++uploadSeq;
   setStatus("loading", "Making your photo 4K…");
   await new Promise((r) => setTimeout(r, 30));
   let enhanced = null;
   try {
-    enhanced = enhancePhoto(img);
+    enhanced = await enhancePhoto(img, (msg) => {
+      if (seq === uploadSeq) setStatus("loading", msg);
+    });
   } catch {
     enhanced = null;
   }
+  if (seq !== uploadSeq) return;
   state.upload = { src, enhanced };
   setStatus("ok", "");
   await chooseBg({ type: "photo", id: "upload", name: "Your photo", src });
