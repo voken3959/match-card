@@ -1,4 +1,5 @@
 /* Match Card — draws the score graphic on a 1080 × 1350 canvas. */
+import { LAYOUT_ORDER, buildLayoutItems } from "./layout.js";
 
 const canvas = document.getElementById("card");
 const mainCtx = canvas.getContext("2d");
@@ -137,6 +138,7 @@ const state = {
   photos: [],
   upload: null,
   zoom: 1,
+  layout: {},
 };
 
 /* ------------------------------------------------------------------ */
@@ -474,6 +476,37 @@ function computeLayout() {
   return { panel, score, badge, label, scorers };
 }
 
+function buildItems(layout) {
+  const home = crestFor(state.logos.home, state.logosAlt.home, state.crestMode);
+  const away = crestFor(state.logos.away, state.logosAlt.away, state.crestMode);
+  return buildLayoutItems({ state, W, H, ctx, layout, home, away });
+}
+
+function getLayoutItems() {
+  const layout = computeLayout();
+  const items = buildItems(layout);
+  return LAYOUT_ORDER.map((id) => items[id]);
+}
+
+function withItemTransform(item, fn) {
+  if (!item || !item.custom) {
+    fn();
+    return;
+  }
+  const prevK = shadowK;
+  ctx.save();
+  ctx.translate(item.cx, item.cy);
+  ctx.scale(item.s, item.s);
+  ctx.translate(-item.baseCx, -item.baseCy);
+  shadowK = prevK * item.s;
+  try {
+    fn();
+  } finally {
+    ctx.restore();
+    shadowK = prevK;
+  }
+}
+
 function drawPanel(panel) {
   const { x, y, w, r } = panel;
   const bottom = H;
@@ -501,12 +534,12 @@ function drawPanel(panel) {
   ctx.restore();
 }
 
-function drawCrests(badge) {
+function drawCrests(badge, items) {
   if (!state.match || !badge) return;
   const homeCrest = crestFor(state.logos.home, state.logosAlt.home, state.crestMode);
   const awayCrest = crestFor(state.logos.away, state.logosAlt.away, state.crestMode);
-  drawCrest(homeCrest, badge.leftCx, badge.cy, badge.box);
-  drawCrest(awayCrest, badge.rightCx, badge.cy, badge.box);
+  withItemTransform(items?.home, () => drawCrest(homeCrest, badge.leftCx, badge.cy, badge.box));
+  withItemTransform(items?.away, () => drawCrest(awayCrest, badge.rightCx, badge.cy, badge.box));
 }
 
 function drawScore(score) {
@@ -674,19 +707,27 @@ function drawCard() {
 
   drawOverlays();
   const layout = computeLayout();
+  const items = buildItems(layout);
   drawPanel(layout.panel);
-  drawCrests(layout.badge);
-  drawScore(layout.score);
-  drawScorers(layout.scorers);
-  drawLabel(layout.label, layout.panel);
+  drawCrests(layout.badge, items);
+  withItemTransform(items.score, () => drawScore(layout.score));
+  withItemTransform(items.scorers, () => drawScorers(layout.scorers));
+  withItemTransform(items.label, () => drawLabel(layout.label, layout.panel));
   drawEdgeFade();
   drawWatermark();
+}
+
+let afterRender = null;
+
+function setAfterRender(fn) {
+  afterRender = typeof fn === "function" ? fn : null;
 }
 
 function render() {
   ctx = mainCtx;
   shadowK = 1;
   drawCard();
+  if (afterRender) afterRender();
 }
 
 // Draw the card on another canvas at any size. Width sets the scale.
@@ -744,6 +785,7 @@ function shortDate(iso) {
 export {
   canvas,
   W,
+  H,
   els,
   state,
   THEMES,
@@ -755,6 +797,8 @@ export {
   fmtDateTime,
   shortDate,
   crestAltDiffers,
+  getLayoutItems,
+  setAfterRender,
   render,
   renderTo,
 };

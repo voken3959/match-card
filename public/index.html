@@ -86,8 +86,18 @@
     </section>
 
     <section class="stage" aria-label="Card preview">
-      <div class="canvas-wrap">
-        <canvas id="card" width="1080" height="1350" aria-label="Score card preview"></canvas>
+      <div class="stage-inner">
+        <div id="layoutBar" class="layout-bar" hidden>
+          <span id="layoutHint" class="hint"></span>
+          <div class="layout-actions">
+            <button type="button" id="layoutReset" class="btn ghost small" hidden>Reset</button>
+            <button type="button" id="layoutEdit" class="btn ghost small">Edit layout</button>
+          </div>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="card" width="1080" height="1350" aria-label="Score card preview"></canvas>
+          <div id="layoutOverlay" class="layout-overlay" hidden></div>
+        </div>
       </div>
     </section>
   </main>

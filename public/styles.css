@@ -468,11 +468,43 @@ body {
   position: sticky;
   top: 28px;
   display: flex;
-  justify-content: center;
+  flex-direction: column;
+  align-items: center;
   min-width: 0;
 }
-.canvas-wrap {
+.stage-inner {
   width: min(100%, 540px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.layout-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 7px 9px 7px 13px;
+}
+.layout-bar[hidden] { display: none; }
+.layout-bar .hint {
+  flex: 1 1 160px;
+  min-width: 0;
+  color: var(--muted);
+  line-height: 1.35;
+}
+.layout-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+.layout-actions [hidden] { display: none; }
+.canvas-wrap {
+  position: relative;
+  width: 100%;
   border-radius: 20px;
   overflow: hidden;
   background: #000;
@@ -487,6 +519,79 @@ body {
   aspect-ratio: 4 / 5;
   user-select: none;
 }
+
+/* ---------- premium layout editor ---------- */
+.layout-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.layout-overlay[hidden] { display: none; }
+.lay-item {
+  position: absolute;
+  margin: 0;
+  padding: 0;
+  border: 1.5px dashed rgba(255, 255, 255, 0.62);
+  border-radius: 9px;
+  background: rgba(0, 0, 0, 0.08);
+  cursor: grab;
+  touch-action: none;
+  outline: none;
+  transition: border-color 0.12s, background 0.12s, box-shadow 0.12s;
+}
+.lay-item[hidden] { display: none; }
+.lay-item:hover {
+  border-color: rgba(255, 255, 255, 0.92);
+  background: rgba(255, 255, 255, 0.06);
+}
+.lay-item:focus-visible {
+  box-shadow: 0 0 0 2px rgba(201, 247, 105, 0.75);
+}
+.lay-item.selected {
+  border-style: solid;
+  border-color: var(--accent);
+  background: rgba(201, 247, 105, 0.1);
+  box-shadow: 0 0 0 1px rgba(201, 247, 105, 0.35);
+  z-index: 2;
+}
+.lay-item.dragging {
+  cursor: grabbing;
+  z-index: 3;
+}
+.lay-handle {
+  display: none;
+  position: absolute;
+  right: -9px;
+  bottom: -9px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 2px solid #0d140b;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  cursor: nwse-resize;
+  touch-action: none;
+}
+.lay-handle::before {
+  content: "";
+  position: absolute;
+  inset: -8px;
+  border-radius: 50%;
+}
+.lay-handle::after {
+  content: "";
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  width: 7px;
+  height: 7px;
+  border-right: 2px solid var(--accent-ink);
+  border-bottom: 2px solid var(--accent-ink);
+}
+.lay-item.selected .lay-handle { display: block; }
 
 /* ---------- sign-in dialog ---------- */
 .auth-dialog {
@@ -690,6 +795,6 @@ body {
     max-width: 620px;
   }
   .stage { position: static; }
-  .canvas-wrap { width: min(100%, 480px); }
+  .stage-inner { width: min(100%, 480px); }
   .brand h1 { font-size: 30px; }
 }
