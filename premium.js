@@ -1,6 +1,13 @@
 /* FSRM — Premium: a Stripe subscription (checked by email) that removes the watermark. */
 
+import crypto from "node:crypto";
 import express from "express";
+
+// Complimentary Premium. The address is stored as a SHA-256 hash, so it is not
+// written in plain text in this public repository.
+const COMP_SHA256 = new Set([
+  "9ee55a8b93a3210cba3987e081b6f2006a8a136c5084a0509270d4d7899cba31",
+]);
 
 const CHECK_TTL_MS = 2 * 60_000;
 const PLAN_TTL_MS = 10 * 60_000;
@@ -60,7 +67,9 @@ async function lookup(email) {
 
 export async function hasPremium(email, fresh = false) {
   const key = String(email || "").trim().toLowerCase();
-  if (!key || !premiumReady()) return false;
+  if (!key) return false;
+  if (COMP_SHA256.has(crypto.createHash("sha256").update(key).digest("hex"))) return true;
+  if (!premiumReady()) return false;
   const hit = cache.get(key);
   if (!fresh && hit && hit.exp > Date.now()) return hit.val;
   let val = false;
