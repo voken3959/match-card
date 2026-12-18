@@ -38,7 +38,7 @@
 .auth-label {
   font-family: "Montserrat", sans-serif;
   font-weight: 600;
-  font-size: 10.5px;
+  font-size: 11px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--muted);
@@ -113,13 +113,13 @@
   align-items: center;
   font-family: "Montserrat", sans-serif;
   font-weight: 600;
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--cream);
   background: var(--green);
   border-radius: 999px;
-  padding: 5px 10px;
+  padding: 5px 11px;
   line-height: 1.2;
   box-shadow: inset 0 0 0 1px rgba(227, 178, 87, 0.45);
 }
@@ -151,38 +151,3 @@
 .premium-list span { color: var(--muted); font-size: 12.5px; }
 .premium-fine { margin: 0; font-size: 11.5px; line-height: 1.5; color: var(--faint); }
 
-/* ---------- responsive ---------- */
-@media (max-width: 940px) {
-  .app {
-    grid-template-columns: 1fr;
-    grid-template-areas: "masthead" "setup" "stage" "customize";
-    gap: 18px;
-    padding: 22px 18px 48px;
-    max-width: 640px;
-  }
-  .stage { position: static; }
-  .stage::before { width: min(120%, 520px); }
-  .stage::after { display: none; }
-  .stage-inner { width: min(100%, 500px); }
-  .brand h1 { font-size: 40px; }
-}
-@media (max-width: 520px) {
-  body { font-size: 15px; }
-  .masthead-top { align-items: flex-start; }
-  .brand-mark { width: 44px; height: 44px; }
-  .brand-mark svg { width: 30px; height: 30px; }
-  .brand h1 { font-size: 36px; }
-  .tagline { font-size: 14px; margin-top: 10px; }
-  .sheet { padding: 17px; border-radius: 18px; }
-  .resolve { flex-direction: column; }
-  .resolve .btn { width: 100%; }
-  .sec-head h2 { font-size: 19px; }
-  .sec-head .hint { margin-left: 0; flex-basis: 100%; }
-  .bg-tile { padding: 5px 5px 6px; border-radius: 12px; }
-  .bg-name { font-size: 10.5px; }
-  .bg-tile.upload .bg-name { font-size: 10.5px; }
-  .layout-bar { padding: 8px 9px 8px 12px; gap: 8px; }
-  .layout-bar .hint { flex: 1 1 0; font-size: 12px; }
-  .actions .hint { align-self: center; }
-  .auth-box { padding: 19px 18px 21px; }
-}

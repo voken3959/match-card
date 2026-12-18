@@ -1,19 +1,5 @@
-import {
-  canvas,
-  els,
-  state,
-  FONTS_READY,
-  loadImageSafe,
-  fmtDateTime,
-  shortDate,
-  crestAltDiffers,
-  W,
-  H,
-  getLayoutItems,
-  setAfterRender,
-  render,
-  renderTo,
-} from "./app.js";
+import { canvas, els, state, FONTS_READY, loadImageSafe, fmtDateTime, shortDate, crestAltDiffers,
+  W, H, getLayoutItems, setAfterRender, render, renderTo } from "./app.js";
 import { initAuth } from "./auth-ui.js";
 import { initLayoutEditor } from "./layout-ui.js";
 import { enhancePhoto, makeCanvas } from "./photo.js";
@@ -101,6 +87,7 @@ function updateMatchUI() {
       const b = document.createElement("button");
       b.type = "button";
       b.className = "cand" + (i === state.matchIndex ? " active" : "");
+      b.setAttribute("aria-pressed", i === state.matchIndex);
       const sc =
         cand.homeScore != null && cand.awayScore != null ? `${cand.homeScore}–${cand.awayScore}` : "vs";
       const extra = cand.statusKind === "live" ? "LIVE" : "";
@@ -124,7 +111,9 @@ function updateCrestUI() {
     crestAltDiffers(state.logos.away, state.logosAlt.away);
   els.crestRow.hidden = !show;
   for (const b of els.crestBtns) {
-    b.classList.toggle("active", b.dataset.crest === state.crestMode);
+    const on = b.dataset.crest === state.crestMode;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-pressed", on);
   }
 }
 
@@ -135,7 +124,9 @@ function updateScorerUI() {
   els.scorerRow.hidden = !has;
   if (!has) state.showScorers = false;
   for (const b of els.scorerBtns) {
-    b.classList.toggle("active", (b.dataset.scorers === "on") === state.showScorers);
+    const on = (b.dataset.scorers === "on") === state.showScorers;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-pressed", on);
   }
 }
 

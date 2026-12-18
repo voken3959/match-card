@@ -1,3 +1,9 @@
+@font-face{font-family:"Playfair Display";src:url("/fonts/playfair-400.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:"Playfair Display";src:url("/fonts/playfair-500.woff2") format("woff2");font-weight:500;font-style:normal;font-display:swap}
+@font-face{font-family:"Montserrat";src:url("/fonts/montserrat-500.woff2") format("woff2");font-weight:500;font-style:normal;font-display:swap}
+@font-face{font-family:"Montserrat";src:url("/fonts/montserrat-600.woff2") format("woff2");font-weight:600;font-style:normal;font-display:swap}
+@font-face{font-family:"Montserrat";src:url("/fonts/montserrat-800.woff2") format("woff2");font-weight:800;font-style:normal;font-display:swap}
+
 :root {
   --paper: #f2e8d5;
   --card: #fffaf0;
@@ -51,10 +57,10 @@ button, input { font: inherit; }
   border: 0;
 }
 
-/* ---------- page grid ---------- */
 .app {
   position: relative;
   z-index: 1;
+  overflow-x: clip;
   max-width: 1220px;
   margin: 0 auto;
   padding: 30px 28px 64px;
@@ -68,7 +74,6 @@ button, input { font: inherit; }
   align-items: start;
 }
 
-/* ---------- masthead ---------- */
 .masthead {
   grid-area: masthead;
   border-bottom: 1px solid var(--line-strong);
@@ -103,7 +108,7 @@ button, input { font: inherit; }
   margin: 0;
   font-family: "Montserrat", sans-serif;
   font-weight: 600;
-  font-size: 10.5px;
+  font-size: 11px;
   letter-spacing: 0.2em;
   text-transform: uppercase;
   color: var(--orange-deep);
@@ -125,7 +130,6 @@ button, input { font: inherit; }
   color: var(--muted);
 }
 
-/* ---------- account and buttons ---------- */
 .account {
   display: flex;
   align-items: center;
@@ -172,8 +176,8 @@ button, input { font: inherit; }
   transform: translateY(-1px);
 }
 .btn.primary:disabled {
-  background: #ddd4c3;
-  color: #918874;
+  background: #e4dac7;
+  color: #665d4e;
   box-shadow: none;
   cursor: not-allowed;
   transform: none;
@@ -193,7 +197,6 @@ button, input { font: inherit; }
 .btn.small { padding: 7px 12px; font-size: 12px; border-radius: 10px; }
 .btn.big { padding: 16px 24px; font-size: 15.5px; border-radius: 14px; }
 
-/* ---------- paper sheets ---------- */
 .sheet {
   background: var(--card);
   border: 1px solid var(--line);
@@ -229,7 +232,6 @@ button, input { font: inherit; }
 }
 .hint { font-size: 12px; color: var(--faint); }
 
-/* ---------- match form ---------- */
 .resolve { display: flex; gap: 9px; }
 .resolve input {
   flex: 1;
@@ -252,7 +254,6 @@ button, input { font: inherit; }
 }
 .resolve .btn { padding: 14px 20px; }
 
-/* ---------- samples ---------- */
 .samples { display: flex; flex-wrap: wrap; gap: 8px; }
 .chip {
   appearance: none;
@@ -279,7 +280,7 @@ button, input { font: inherit; }
 .chip .chip-tag {
   font-family: "Montserrat", sans-serif;
   font-weight: 600;
-  font-size: 9.5px;
+  font-size: 11px;
   letter-spacing: 0.09em;
   text-transform: uppercase;
   color: var(--orange-deep);
@@ -287,7 +288,6 @@ button, input { font: inherit; }
 }
 .chip .chip-tag::after { content: "·"; margin-left: 6px; color: var(--faint); }
 
-/* ---------- status ---------- */
 .status {
   font-size: 13.5px;
   color: var(--muted);
@@ -314,7 +314,6 @@ button, input { font: inherit; }
   flex: none;
 }
 
-/* ---------- match box ---------- */
 .match-box {
   background: var(--card-2);
   border: 1px solid var(--line);

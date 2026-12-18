@@ -9,6 +9,7 @@ export function createBgUI({ els, state, loadImageSafe, render, setStatus }) {
       b.type = "button";
       b.className = "bg-tile" + (selected ? " selected" : "") + (extraClass ? " " + extraClass : "");
       b.title = name;
+      b.setAttribute("aria-pressed", selected ? "true" : "false");
       const thumb = document.createElement("span");
       thumb.className = "bg-thumb";
       fill(thumb);
