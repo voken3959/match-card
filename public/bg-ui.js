@@ -68,7 +68,7 @@ export function createBgUI({ els, state, loadImageSafe, render, setStatus }) {
     upThumb.textContent = "+";
     const upCap = document.createElement("span");
     upCap.className = "bg-name";
-    upCap.textContent = "Upload photo";
+    upCap.textContent = "Upload";
     up.append(upThumb, upCap);
     up.addEventListener("click", () => els.fileInput.click());
     els.bgGrid.append(up);

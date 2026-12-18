@@ -3,36 +3,54 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="dark">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#f2e8d5">
   <title>FSRM — Football Score Result Maker</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/fonts/playfair-400.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/playfair-500.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/fonts/montserrat-500.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/panels.css">
+  <link rel="stylesheet" href="/dialogs.css">
+  <link rel="stylesheet" href="/fx.css">
 </head>
 <body>
   <main class="app">
-    <section class="panel">
-      <header class="brand">
-        <div class="brand-top">
-          <div>
+    <header class="masthead">
+      <div class="masthead-top">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 40 40" fill="none">
+              <circle cx="20" cy="20" r="18" stroke="currentColor" stroke-width="1.8"/>
+              <polygon points="20,13.5 25.3,17.4 23.3,23.7 16.7,23.7 14.7,17.4" fill="#e3b257"/>
+              <path d="M20 13.5V5M25.3 17.4l7.1-2.3M23.3 23.7l4.5 5.8M16.7 23.7l-4.5 5.8M14.7 17.4L7.6 15.1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+            </svg>
+          </span>
+          <div class="brand-text">
             <p class="eyebrow">Football Score Result Maker</p>
             <h1>FSRM</h1>
           </div>
-          <div class="account" aria-label="Account">
-            <button type="button" id="signInBtn" class="btn ghost small">Sign in</button>
-            <button type="button" id="premiumBtn" class="btn premium small" title="Premium removes the watermark">Go Premium</button>
-            <span id="premiumBadge" class="premium-badge" hidden>Premium</span>
-            <span id="accountEmail" class="account-email" hidden></span>
-            <button type="button" id="signOutBtn" class="btn ghost small" hidden>Sign out</button>
-          </div>
         </div>
-        <p class="tagline">Paste a SofaScore, FotMob or LiveScore match link. You get a share-ready score graphic: crests, big score, full-time label.</p>
-      </header>
+        <div class="account" aria-label="Account">
+          <button type="button" id="signInBtn" class="btn ghost small">Sign in</button>
+          <button type="button" id="premiumBtn" class="btn premium small" title="Premium removes the watermark">Go Premium</button>
+          <span id="premiumBadge" class="premium-badge" hidden>Premium</span>
+          <span id="accountEmail" class="account-email" hidden></span>
+          <button type="button" id="signOutBtn" class="btn ghost small" hidden>Sign out</button>
+        </div>
+      </div>
+      <p class="tagline">Paste a SofaScore, FotMob or LiveScore link. Get a matchday card with crests, big score and scorers, ready to share.</p>
+    </header>
 
+    <section class="setup sheet" aria-label="Match">
+      <div class="sec-head">
+        <span class="step-dot" aria-hidden="true">1</span>
+        <h2>Pick the match</h2>
+      </div>
       <form id="resolve-form" class="resolve" autocomplete="off">
         <label class="sr-only" for="q">Match link or fixture</label>
-        <input id="q" name="q" type="text" placeholder="Paste link or type: Arsenal vs Liverpool" spellcheck="false" autocapitalize="off">
+        <input id="q" name="q" type="text" placeholder="Paste link or type a fixture" spellcheck="false" autocapitalize="off">
         <button type="submit" id="go" class="btn primary">Make card</button>
       </form>
       <div id="samples" class="samples" aria-label="Examples"></div>
@@ -60,29 +78,6 @@
         </div>
         <div id="candidates" class="candidates"></div>
       </div>
-
-      <div class="controls">
-        <div class="control-head">
-          <h2>Background</h2>
-          <span class="hint">Pick a theme or use your own photo</span>
-        </div>
-        <div id="bgGrid" class="bg-grid"></div>
-        <input id="fileInput" type="file" accept="image/*" hidden>
-        <div id="photoCtl" class="photo-ctl" hidden>
-          <label class="zoom-row" for="zoom">Zoom
-            <input id="zoom" type="range" min="100" max="260" value="100" step="2">
-          </label>
-          <div class="photo-row">
-            <span class="hint">Made 4K, sharper and more colourful.</span>
-            <button type="button" id="resetPhoto" class="btn ghost small">Reset zoom</button>
-          </div>
-        </div>
-      </div>
-
-      <div class="actions">
-        <button type="button" id="download" class="btn primary big" disabled>Download 4K PNG</button>
-        <span class="hint">3072 × 3840 px</span>
-      </div>
     </section>
 
     <section class="stage" aria-label="Card preview">
@@ -98,6 +93,34 @@
           <canvas id="card" width="1080" height="1350" aria-label="Score card preview"></canvas>
           <div id="layoutOverlay" class="layout-overlay" hidden></div>
         </div>
+        <p class="stage-note">Live preview</p>
+      </div>
+    </section>
+
+    <section class="customize sheet" aria-label="Background and download">
+      <div class="sec-head">
+        <span class="step-dot" aria-hidden="true">2</span>
+        <h2>Pick a background</h2>
+        <span class="hint">Theme or your own photo</span>
+      </div>
+      <div id="bgGrid" class="bg-grid"></div>
+      <input id="fileInput" type="file" accept="image/*" hidden>
+      <div id="photoCtl" class="photo-ctl" hidden>
+        <label class="zoom-row" for="zoom">Zoom
+          <input id="zoom" type="range" min="100" max="260" value="100" step="2">
+        </label>
+        <div class="photo-row">
+          <span class="hint">Made 4K, sharper and more colourful.</span>
+          <button type="button" id="resetPhoto" class="btn ghost small">Reset zoom</button>
+        </div>
+      </div>
+      <div class="actions">
+        <div class="sec-head">
+          <span class="step-dot" aria-hidden="true">3</span>
+          <h2>Save your card</h2>
+        </div>
+        <button type="button" id="download" class="btn primary big" disabled>Download 4K PNG</button>
+        <span class="hint">PNG · 3072 × 3840 px</span>
       </div>
     </section>
   </main>
@@ -144,7 +167,7 @@
         </li>
         <li>
           <strong>Move anything, anywhere</strong>
-          <span>Drag the score, team names, badges and text to any place on the card.</span>
+          <span>Drag the score, badges and text to any place on the card.</span>
         </li>
         <li>
           <strong>4K quality</strong>

@@ -18,6 +18,7 @@ import { initAuth } from "./auth-ui.js";
 import { initLayoutEditor } from "./layout-ui.js";
 import { enhancePhoto, makeCanvas } from "./photo.js";
 import { createBgUI } from "./bg-ui.js";
+import { cardMade, cardDownloaded } from "./fx.js";
 
 state.premium = false;
 
@@ -209,6 +210,7 @@ async function resolve(raw) {
     await selectMatch(0);
     if (seq !== resolveSeq) return;
     setStatus("ok", "");
+    cardMade();
     const url = new URL(location.href);
     url.searchParams.set("q", query);
     history.replaceState(null, "", url);
@@ -260,6 +262,7 @@ async function download() {
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 10000);
     setStatus("ok", "");
+    cardDownloaded();
   } catch {
     setStatus("error", "Could not make the PNG. Try again.");
   } finally {
