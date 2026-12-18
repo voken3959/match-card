@@ -12,7 +12,6 @@ import {
   render,
   renderTo,
 } from "./app.js";
-import { aiUpscale } from "./upscale.js";
 import { initAuth } from "./auth-ui.js";
 
 state.premium = false;
@@ -125,8 +124,8 @@ async function chooseBg(bg) {
 
 const UPLOAD_FULL_W = 3072;
 const UPLOAD_FULL_H = 3840;
-// Photos up to 2 MP get the AI 4x upscale. Larger photos already hold detail.
-const AI_CROP_MAX = 2000000;
+// Photos with a card crop up to 4 MP get the extra pixel fix. Larger photos already hold detail.
+const PIXEL_FIX_MAX = 4000000;
 
 function makeCanvas(w, h) {
   const c = document.createElement("canvas");
@@ -141,9 +140,152 @@ function smoothDraw(g, src, sx, sy, sw, sh, dx, dy, dw, dh) {
   g.drawImage(src, sx, sy, sw, sh, dx, dy, dw, dh);
 }
 
+// Lanczos3 kernel: a clean, crisp resize filter that keeps true pixel values.
+function lanczos3(x) {
+  if (x === 0) return 1;
+  const ax = x < 0 ? -x : x;
+  if (ax >= 3) return 0;
+  const px = Math.PI * x;
+  return (Math.sin(px) / px) * (Math.sin(px / 3) / (px / 3));
+}
+
+// Six sample weights for each output column (or row) when the result is larger than the source.
+function buildTaps(srcLen, dstLen) {
+  const scale = dstLen / srcLen;
+  const starts = new Int32Array(dstLen);
+  const wts = new Float32Array(dstLen * 6);
+  for (let o = 0; o < dstLen; o++) {
+    const u = (o + 0.5) / scale - 0.5;
+    const k = Math.floor(u);
+    starts[o] = k - 2;
+    let sum = 0;
+    for (let t = 0; t < 6; t++) {
+      const wv = lanczos3(u - (k - 2 + t));
+      wts[o * 6 + t] = wv;
+      sum += wv;
+    }
+    const inv = 1 / sum;
+    for (let t = 0; t < 6; t++) wts[o * 6 + t] *= inv;
+  }
+  return { starts, wts, scale };
+}
+
+function resampleH(src, sw, sh, dw, taps) {
+  const { starts, wts } = taps;
+  const tmp = new Float32Array(dw * sh * 3);
+  for (let y = 0; y < sh; y++) {
+    const srow = y * sw * 4;
+    const drow = y * dw * 3;
+    for (let x = 0; x < dw; x++) {
+      let r = 0;
+      let g = 0;
+      let b = 0;
+      let s = starts[x];
+      const wo = x * 6;
+      for (let t = 0; t < 6; t++, s++) {
+        const idx = s < 0 ? 0 : s >= sw ? sw - 1 : s;
+        const wv = wts[wo + t];
+        const p = srow + idx * 4;
+        r += src[p] * wv;
+        g += src[p + 1] * wv;
+        b += src[p + 2] * wv;
+      }
+      const d = drow + x * 3;
+      tmp[d] = r;
+      tmp[d + 1] = g;
+      tmp[d + 2] = b;
+    }
+  }
+  return tmp;
+}
+
+// Keep each pixel near the colours of the 2 x 2 source pixels around it. This stops ringing (halos).
+function clampRange(val, src, pa, pb, pc, pd, ch, margin) {
+  const a = src[pa + ch];
+  const b = src[pb + ch];
+  const c = src[pc + ch];
+  const d = src[pd + ch];
+  let mn = a < b ? a : b;
+  if (c < mn) mn = c;
+  if (d < mn) mn = d;
+  let mx = a > b ? a : b;
+  if (c > mx) mx = c;
+  if (d > mx) mx = d;
+  mn -= margin;
+  mx += margin;
+  return val < mn ? mn : val > mx ? mx : val;
+}
+
+function resampleV(tmp, sw, sh, dh, taps, src, srcW, margin) {
+  const { wts, scale } = taps;
+  const row = new Float32Array(sw * 3);
+  const out = new Uint8ClampedArray(sw * dh * 4);
+  const xA = new Int32Array(sw);
+  const xB = new Int32Array(sw);
+  for (let x = 0; x < sw; x++) {
+    const u = (x + 0.5) / (sw / srcW) - 0.5;
+    let a = Math.floor(u);
+    if (a < 0) a = 0;
+    else if (a > srcW - 1) a = srcW - 1;
+    xA[x] = a;
+    xB[x] = a + 1 < srcW ? a + 1 : srcW - 1;
+  }
+  for (let oy = 0; oy < dh; oy++) {
+    row.fill(0);
+    const v = (oy + 0.5) / scale - 0.5;
+    const k = Math.floor(v);
+    for (let t = 0; t < 6; t++) {
+      let sy = k - 2 + t;
+      if (sy < 0) sy = 0;
+      else if (sy >= sh) sy = sh - 1;
+      const wv = wts[oy * 6 + t];
+      const sp = sy * sw * 3;
+      for (let i = 0, n = sw * 3; i < n; i++) row[i] += tmp[sp + i] * wv;
+    }
+    let ya = Math.floor(v);
+    if (ya < 0) ya = 0;
+    else if (ya > sh - 1) ya = sh - 1;
+    const yb = ya + 1 < sh ? ya + 1 : sh - 1;
+    const rowA = ya * srcW * 4;
+    const rowB = yb * srcW * 4;
+    const orow = oy * sw * 4;
+    for (let x = 0; x < sw; x++) {
+      let r = row[x * 3];
+      let g = row[x * 3 + 1];
+      let b = row[x * 3 + 2];
+      if (margin >= 0) {
+        const ax = xA[x];
+        const bx = xB[x];
+        const pa = rowA + ax * 4;
+        const pb = rowA + bx * 4;
+        const pc = rowB + ax * 4;
+        const pd = rowB + bx * 4;
+        r = clampRange(r, src, pa, pb, pc, pd, 0, margin);
+        g = clampRange(g, src, pa, pb, pc, pd, 1, margin);
+        b = clampRange(b, src, pa, pb, pc, pd, 2, margin);
+      }
+      const o = orow + x * 4;
+      out[o] = r;
+      out[o + 1] = g;
+      out[o + 2] = b;
+      out[o + 3] = 255;
+    }
+  }
+  return out;
+}
+
+function lanczosUpscale(img, x0, y0, cw, ch, margin) {
+  const srcCanvas = makeCanvas(cw, ch);
+  const sg = srcCanvas.getContext("2d", { willReadFrequently: true });
+  sg.drawImage(img, x0, y0, cw, ch, 0, 0, cw, ch);
+  const src = sg.getImageData(0, 0, cw, ch).data;
+  const tmp = resampleH(src, cw, ch, UPLOAD_FULL_W, buildTaps(cw, UPLOAD_FULL_W));
+  return resampleV(tmp, UPLOAD_FULL_W, ch, UPLOAD_FULL_H, buildTaps(ch, UPLOAD_FULL_H), src, cw, margin);
+}
+
 // Clean unsharp mask on brightness: add back the difference from a small blur.
 // Small differences are noise, so the threshold keeps flat areas smooth.
-function sharpenPass(px, tw, th, rad, amount, thresh) {
+function sharpenPass(px, tw, th, rad, amount, thresh, lim) {
   const n = tw * th;
   const div = rad * 2 + 1;
   const lumaH = new Float32Array(n);
@@ -169,7 +311,6 @@ function sharpenPass(px, tw, th, rad, amount, thresh) {
     const off = yy * tw;
     for (let x = 0; x < tw; x++) col[x] += lumaH[off + x];
   }
-  const lim = 26;
   for (let y = 0; y < th; y++) {
     const off = y * tw;
     for (let x = 0; x < tw; x++) {
@@ -243,7 +384,26 @@ function gradePhoto(px, stretch, vib, dull, contrast) {
   }
 }
 
-// Plain high-quality scale of the card crop, with light tone, colour and sharpening.
+// Light pixel fix for small photos: a crisp Lanczos upscale that keeps true colours,
+// then two clean sharpen passes (fine edges, then a little local contrast) and a light
+// tone lift. Every pixel comes from the photo. Nothing is redrawn or guessed.
+function pixelEnhance(img, x0, y0, cw, ch) {
+  const px = lanczosUpscale(img, x0, y0, cw, ch, 4);
+  const up = Math.max(UPLOAD_FULL_W / cw, UPLOAD_FULL_H / ch, 1);
+  const fine = Math.max(2, Math.min(6, Math.round(up * 0.75)));
+  const wide = Math.max(8, Math.min(24, Math.round(up * 2.4)));
+  sharpenPass(px, UPLOAD_FULL_W, UPLOAD_FULL_H, fine, 1.15, 2, 36);
+  sharpenPass(px, UPLOAD_FULL_W, UPLOAD_FULL_H, wide, 0.45, 5, 28);
+  gradePhoto(px, 0.4, 1.08, 0.1, 1.03);
+  const out = makeCanvas(UPLOAD_FULL_W, UPLOAD_FULL_H);
+  const g = out.getContext("2d");
+  const im = g.createImageData(UPLOAD_FULL_W, UPLOAD_FULL_H);
+  im.data.set(px);
+  g.putImageData(im, 0, 0);
+  return out;
+}
+
+// Plain high-quality scale for large photos, with light tone, colour and sharpening.
 function classicEnhance(img, x0, y0, cw, ch) {
   const out = makeCanvas(UPLOAD_FULL_W, UPLOAD_FULL_H);
   const g = out.getContext("2d", { willReadFrequently: true });
@@ -258,20 +418,18 @@ function classicEnhance(img, x0, y0, cw, ch) {
   const px = data.data;
   gradePhoto(px, 0.4, 1.08, 0.1, 1.03);
 
-  // One clean sharpen pass. Small photos that were scaled up a lot get a wider
-  // pass, so they look defined. Flat areas stay smooth.
+  // One clean sharpen pass. Flat areas stay smooth.
   const up = Math.max(UPLOAD_FULL_W / cw, UPLOAD_FULL_H / ch, 1);
   const rad = Math.max(2, Math.min(12, Math.round(1.3 * up + 1)));
   const thresh = Math.max(2, Math.round(6 / Math.sqrt(up)));
-  sharpenPass(px, UPLOAD_FULL_W, UPLOAD_FULL_H, rad, 0.75, thresh);
+  sharpenPass(px, UPLOAD_FULL_W, UPLOAD_FULL_H, rad, 0.75, thresh, 26);
   g.putImageData(data, 0, 0);
   return out;
 }
 
-// Upgrade an uploaded photo. Small photos get a real 4K upscale with a local AI
-// model (new detail, not just bigger pixels). Larger photos keep their own detail.
-// The result is the centre part the card shows at 100% zoom, up to 3072 x 3840.
-async function enhancePhoto(img, onStatus) {
+// Upgrade an uploaded photo to the centre 4:5 part the card shows, up to 3072 x 3840.
+// Small photos get the light pixel fix. Larger photos keep their own detail.
+function enhancePhoto(img) {
   const iw = img.naturalWidth || img.width;
   const ih = img.naturalHeight || img.height;
   if (!iw || !ih) return null;
@@ -280,38 +438,13 @@ async function enhancePhoto(img, onStatus) {
   const ch = Math.min(ih, Math.max(1, Math.round(iw / ratio)));
   const x0 = Math.round((iw - cw) / 2);
   const y0 = Math.round((ih - ch) / 2);
-
-  if (cw * ch <= AI_CROP_MAX) {
+  if (cw * ch <= PIXEL_FIX_MAX) {
     try {
-      const s = Math.min(1, UPLOAD_FULL_W / 4 / cw, UPLOAD_FULL_H / 4 / ch);
-      const aw = Math.max(1, Math.floor(cw * s));
-      const ah = Math.max(1, Math.floor(ch * s));
-      const input = makeCanvas(aw, ah);
-      smoothDraw(input.getContext("2d"), img, x0, y0, cw, ch, 0, 0, aw, ah);
-      const out = await aiUpscale(input, (frac, phase) => {
-        if (!onStatus) return;
-        const pct = Math.round(frac * 100);
-        onStatus(
-          phase === "load"
-            ? `Loading the 4K photo tool… ${pct}%`
-            : `Making your photo 4K… ${pct}%`
-        );
-      });
-      if (out) {
-        // The model already restores edges: add only a light colour lift.
-        try {
-          const g = out.getContext("2d", { willReadFrequently: true });
-          const d = g.getImageData(0, 0, out.width, out.height);
-          gradePhoto(d.data, 0, 1.05, 0.06, 1.02);
-          g.putImageData(d, 0, 0);
-        } catch {}
-        return out;
-      }
+      return pixelEnhance(img, x0, y0, cw, ch);
     } catch {
-      // The AI tool could not load or run. Use the classic path below.
+      // Fall through to the plain path if the pixel pass cannot run.
     }
   }
-  if (onStatus) onStatus("Making your photo 4K…");
   return classicEnhance(img, x0, y0, cw, ch);
 }
 
@@ -349,9 +482,7 @@ async function onFile(file) {
   await new Promise((r) => setTimeout(r, 30));
   let enhanced = null;
   try {
-    enhanced = await enhancePhoto(img, (msg) => {
-      if (seq === uploadSeq) setStatus("loading", msg);
-    });
+    enhanced = enhancePhoto(img);
   } catch {
     enhanced = null;
   }
