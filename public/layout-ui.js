@@ -1,8 +1,41 @@
-/* Premium layout editor: drag to move, corner dot to resize. */
+/* Premium layout editor: drag to move, corner dot to resize, optional snap grid. */
 import { LAYOUT_ORDER } from "./layout.js";
 import { openPremium } from "./auth-ui.js";
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+
+// Snap grid settings stay in the browser between visits. The step is in card pixels.
+const SNAP_KEY = "fsrm.layoutSnap";
+const SNAP_MIN = 4;
+const SNAP_MAX = 200;
+const SNAP_DEFAULT = 20;
+
+function parseSnapStep(raw) {
+  if (raw === "" || raw == null) return null;
+  const n = Math.round(Number(raw));
+  return Number.isFinite(n) ? clamp(n, SNAP_MIN, SNAP_MAX) : null;
+}
+
+function loadSnap() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(SNAP_KEY) || "null");
+    if (saved && typeof saved === "object") {
+      const step = parseSnapStep(saved.step);
+      return { on: saved.on === true, step: step == null ? SNAP_DEFAULT : step };
+    }
+  } catch {
+    // Keep the defaults when storage is blocked.
+  }
+  return { on: false, step: SNAP_DEFAULT };
+}
+
+function saveSnap(snap) {
+  try {
+    localStorage.setItem(SNAP_KEY, JSON.stringify(snap));
+  } catch {
+    // Snapping still works for this visit when storage is off.
+  }
+}
 
 export function initLayoutEditor({ canvas, state, W, H, getLayoutItems, render }) {
   const lay = {
@@ -10,12 +43,31 @@ export function initLayoutEditor({ canvas, state, W, H, getLayoutItems, render }
     hint: document.getElementById("layoutHint"),
     edit: document.getElementById("layoutEdit"),
     reset: document.getElementById("layoutReset"),
+    snap: document.getElementById("layoutSnap"),
+    snapBtn: document.getElementById("layoutSnapBtn"),
+    snapStep: document.getElementById("layoutSnapStep"),
     overlay: document.getElementById("layoutOverlay"),
   };
   const layoutBoxes = new Map();
+  const snap = loadSnap();
   let layoutEditing = false;
   let layoutSelected = null;
   let layoutDrag = null;
+
+  // Snap a centre to the grid, keeping it inside the allowed range.
+  function snapPos(v, lo, hi) {
+    if (!snap.on) return clamp(v, lo, hi);
+    const kLo = Math.ceil(lo / snap.step);
+    const kHi = Math.floor(hi / snap.step);
+    if (kLo > kHi) return clamp(v, lo, hi);
+    return clamp(Math.round(v / snap.step), kLo, kHi) * snap.step;
+  }
+
+  // Snap the sized part (without padding) to a whole number of grid steps.
+  function snapScale(baseW, s, minS, maxS) {
+    if (!snap.on) return clamp(s, minS, maxS);
+    return clamp((Math.round((baseW * s) / snap.step) * snap.step) / baseW, minS, maxS);
+  }
 
   function hasCustomLayout() {
     return Object.keys(state.layout || {}).length > 0;
@@ -45,6 +97,8 @@ export function initLayoutEditor({ canvas, state, W, H, getLayoutItems, render }
       layoutSelected = null;
       layoutDrag = null;
       lay.bar.hidden = true;
+      lay.bar.classList.remove("editing");
+      lay.snap.hidden = true;
       lay.overlay.hidden = true;
       if (wrap) wrap.classList.remove("editing");
       for (const el of layoutBoxes.values()) el.hidden = true;
@@ -58,6 +112,8 @@ export function initLayoutEditor({ canvas, state, W, H, getLayoutItems, render }
       lay.edit.setAttribute("aria-label", "Use with Premium to move and resize any part of the card");
       lay.hint.textContent = "Move and resize any part of the card.";
       lay.reset.hidden = true;
+      lay.bar.classList.remove("editing");
+      lay.snap.hidden = true;
       lay.overlay.hidden = true;
       if (wrap) wrap.classList.remove("editing");
       for (const el of layoutBoxes.values()) el.hidden = true;
@@ -72,7 +128,16 @@ export function initLayoutEditor({ canvas, state, W, H, getLayoutItems, render }
       ? "Drag a part to move it. Drag the corner dot to resize."
       : "Move and resize any part of the card.";
     lay.reset.hidden = !layoutEditing || !hasCustomLayout();
+    lay.bar.classList.toggle("editing", layoutEditing);
+    lay.snap.hidden = !layoutEditing;
     lay.overlay.hidden = !layoutEditing;
+    lay.overlay.classList.toggle("snap-on", layoutEditing && snap.on);
+    lay.overlay.style.backgroundSize = layoutEditing && snap.on ? `${(snap.step / W) * 100}% ${(snap.step / H) * 100}%` : "";
+    if (layoutEditing) {
+      lay.snapBtn.textContent = `Snap: ${snap.on ? "On" : "Off"}`;
+      lay.snapBtn.setAttribute("aria-pressed", String(snap.on));
+      if (document.activeElement !== lay.snapStep) lay.snapStep.value = String(snap.step);
+    }
     if (wrap) wrap.classList.toggle("editing", layoutEditing);
     if (!layoutEditing) {
       for (const el of layoutBoxes.values()) el.hidden = true;
@@ -155,6 +220,7 @@ export function initLayoutEditor({ canvas, state, W, H, getLayoutItems, render }
       startCx: item.cx,
       startCy: item.cy,
       startS: item.s,
+      baseW: item.baseW,
       minS: item.minS,
       maxS: item.maxS,
       minX: item.minX,
@@ -185,14 +251,13 @@ export function initLayoutEditor({ canvas, state, W, H, getLayoutItems, render }
       const px = e.clientX - d.rect.left;
       const py = e.clientY - d.rect.top;
       const dist = Math.hypot(px - d.centerPxX, py - d.centerPxY);
-      const s = clamp((d.startS * dist) / d.startDist, d.minS, d.maxS);
+      const s = snapScale(d.baseW, (d.startS * dist) / d.startDist, d.minS, d.maxS);
       setLayoutItem(d.id, d.startCx / W, d.startCy / H, s);
     } else {
       const dx = (dxPx / Math.max(1, d.rect.width)) * W;
       const dy = (dyPx / Math.max(1, d.rect.height)) * H;
-      const cx = clamp(d.startCx + dx, d.minX, d.maxX);
-      const cy = clamp(d.startCy + dy, d.minY, d.maxY);
-      setLayoutItem(d.id, cx / W, cy / H, d.startS);
+      // Snap the part centre to the grid while moving.
+      setLayoutItem(d.id, snapPos(d.startCx + dx, d.minX, d.maxX) / W, snapPos(d.startCy + dy, d.minY, d.maxY) / H, d.startS);
     }
   }
 
@@ -222,24 +287,29 @@ export function initLayoutEditor({ canvas, state, W, H, getLayoutItems, render }
     const id = el.dataset.item;
     const item = findLayoutItem(id);
     if (!item || !item.visible) return;
-    const step = e.shiftKey ? 30 : 6;
+    // With snap on, an arrow key moves one grid step (Shift moves five) and
+    // +/- resizes by one grid step.
+    const step = snap.on ? snap.step * (e.shiftKey ? 5 : 1) : e.shiftKey ? 30 : 6;
+    const grow = snap.on ? snap.step / item.baseW : 0.08;
     let cx = item.cx;
     let cy = item.cy;
     let s = item.s;
-    let used = true;
+    let moved = true;
     if (e.key === "ArrowLeft") cx -= step;
     else if (e.key === "ArrowRight") cx += step;
     else if (e.key === "ArrowUp") cy -= step;
     else if (e.key === "ArrowDown") cy += step;
-    else if (e.key === "+" || e.key === "=") s = Math.min(item.maxS, s + 0.08);
-    else if (e.key === "-" || e.key === "_") s = Math.max(item.minS, s - 0.08);
-    else used = false;
-    if (!used) return;
+    else if (e.key === "+" || e.key === "=") {
+      s = snapScale(item.baseW, Math.min(item.maxS, s + grow), item.minS, item.maxS);
+      moved = false;
+    } else if (e.key === "-" || e.key === "_") {
+      s = snapScale(item.baseW, Math.max(item.minS, s - grow), item.minS, item.maxS);
+      moved = false;
+    } else return;
     e.preventDefault();
     layoutSelected = id;
-    cx = clamp(cx, item.minX, item.maxX);
-    cy = clamp(cy, item.minY, item.maxY);
-    setLayoutItem(id, cx / W, cy / H, s);
+    if (moved) setLayoutItem(id, snapPos(cx, item.minX, item.maxX) / W, snapPos(cy, item.minY, item.maxY) / H, s);
+    else setLayoutItem(id, cx / W, cy / H, s);
   }
 
   if (!lay.bar || !lay.overlay) return syncLayoutUI;
@@ -267,6 +337,33 @@ export function initLayoutEditor({ canvas, state, W, H, getLayoutItems, render }
     else startLayoutEdit();
   });
   lay.reset.addEventListener("click", resetLayout);
+  lay.snapBtn.addEventListener("click", () => {
+    snap.on = !snap.on;
+    saveSnap(snap);
+    syncLayoutUI();
+  });
+  lay.snapStep.addEventListener("input", () => {
+    // Use only amounts that are in range while typing; blur or Enter clamps the rest.
+    const raw = lay.snapStep.value;
+    const n = Math.round(Number(raw));
+    if (raw === "" || !Number.isFinite(n) || n < SNAP_MIN || n > SNAP_MAX || n === snap.step) return;
+    snap.step = n;
+    saveSnap(snap);
+    syncLayoutUI();
+  });
+  lay.snapStep.addEventListener("change", () => {
+    const next = parseSnapStep(lay.snapStep.value);
+    if (next != null) snap.step = next;
+    lay.snapStep.value = String(snap.step);
+    saveSnap(snap);
+    syncLayoutUI();
+  });
+  lay.snapStep.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      lay.snapStep.blur();
+    }
+  });
   lay.overlay.addEventListener("pointerdown", onLayoutPointerDown);
   lay.overlay.addEventListener("pointermove", onLayoutPointerMove);
   lay.overlay.addEventListener("pointerup", finishLayoutDrag);
