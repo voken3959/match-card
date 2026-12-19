@@ -171,7 +171,14 @@ function pickLogo(obj) {
 function pickLogoAlt(obj) {
   const logos = obj?.logos || [];
   const dark = logos.find((l) => (Array.isArray(l.rel) ? l.rel.includes("dark") : l.rel === "dark"));
-  return dark?.href || "";
+  if (dark?.href) return dark.href;
+  // The scoreboard feed gives only the default crest URL. ESPN keeps the
+  // light version beside it in the 500-dark folder.
+  const def = String(obj?.logo || "");
+  if (/\/teamlogos\/soccer\/500\//.test(def)) {
+    return def.replace(/\/teamlogos\/soccer\/500\//, "/teamlogos/soccer/500-dark/");
+  }
+  return "";
 }
 
 // Competition logo for the card: prefer the dark-background version.
@@ -374,16 +381,126 @@ function buildMatch(ev) {
   };
 }
 
-const KIND_ORDER = { finished: 0, live: 1, upcoming: 2, other: 3 };
-
 function sortMatches(list) {
+  const now = Date.now();
+  const time = (m) => Date.parse(m.kickoff) || 0;
+  // Live matches first, then matches near now, then postponed or cancelled.
+  const group = (m) => (m.statusKind === "live" ? 0 : m.statusKind === "other" ? 2 : 1);
   return list.sort((x, y) => {
-    if (KIND_ORDER[x.statusKind] !== KIND_ORDER[y.statusKind])
-      return KIND_ORDER[x.statusKind] - KIND_ORDER[y.statusKind];
-    const tx = Date.parse(x.kickoff) || 0;
-    const ty = Date.parse(y.kickoff) || 0;
-    return x.statusKind === "finished" ? ty - tx : tx - ty;
+    if (group(x) !== group(y)) return group(x) - group(y);
+    const tx = time(x);
+    const ty = time(y);
+    const dx = Math.abs(tx - now);
+    const dy = Math.abs(ty - now);
+    if (dx !== dy) return dx - dy;
+    return ty - tx;
   });
+}
+
+/* ------------------------------------------------------------------ */
+/* Recent scoreboards (all competitions)                               */
+/* ------------------------------------------------------------------ */
+// The team schedule feed lists only finished matches and can lag behind
+// by a while. The scoreboard feed is current, so it also has live games
+// and results that just came in.
+function utcDay(offsetDays = 0) {
+  return new Date(Date.now() + offsetDays * 86400_000).toISOString().slice(0, 10).replace(/-/g, "");
+}
+
+function keepEventFields(ev) {
+  const c = ev.competitions?.[0] || {};
+  return {
+    id: String(ev.id || c.id || ""),
+    date: ev.date || c.date || "",
+    league: ev.league || null,
+    competitions: [
+      {
+        id: String(c.id || ev.id || ""),
+        date: c.date || ev.date || "",
+        status: c.status,
+        competitors: (c.competitors || []).map((x) => ({
+          homeAway: x.homeAway,
+          score: x.score,
+          team: x.team
+            ? {
+                id: x.team.id,
+                displayName: x.team.displayName,
+                shortDisplayName: x.team.shortDisplayName,
+                abbreviation: x.team.abbreviation,
+                logo: x.team.logo,
+                logos: x.team.logos,
+              }
+            : null,
+        })),
+      },
+    ],
+  };
+}
+
+async function getRecentScoreboard(date) {
+  const ttl = date < utcDay(0) ? 15 * 60_000 : 2 * 60_000;
+  const url = `${ESPN}/apis/site/v2/sports/soccer/all/scoreboard?dates=${date}&limit=1000`;
+  return cached("sb:" + date, ttl, async () => {
+    const res = await fetch(url, {
+      headers: { "User-Agent": UA, Accept: "application/json" },
+      signal: AbortSignal.timeout(9000),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const j = await res.json();
+    return (j.events || []).map(keepEventFields);
+  });
+}
+
+function getSummary(eventId) {
+  return getJson(
+    `${ESPN}/apis/site/v2/sports/soccer/all/summary?event=${encodeURIComponent(eventId)}`,
+    3 * 60_000
+  );
+}
+
+// Scoreboard events have no league; take it from the match summary.
+async function withLeague(ev) {
+  if (ev.league?.slug) return ev;
+  try {
+    const j = await getSummary(ev.id);
+    const lg = j.header?.league;
+    if (lg?.slug) {
+      return { ...ev, league: { id: lg.id, name: lg.name || lg.shortName || "", slug: lg.slug } };
+    }
+  } catch {}
+  return ev;
+}
+
+function opponentsMatch(ev, mineId, awayList) {
+  const comps = ev.competitions?.[0]?.competitors || [];
+  const mine = comps.find((x) => String(x.team?.id) === String(mineId));
+  if (!mine) return false;
+  const other = comps.find((x) => x !== mine);
+  if (!other?.team) return false;
+  const otherName = other.team.displayName || "";
+  return awayList.some(
+    (ac) =>
+      String(ac.id) === String(other.team.id) ||
+      nameSim(otherName, [ac.name, ac.shortName]) >= 0.55
+  );
+}
+
+async function recentFixtures(homeCands, awayCands) {
+  const awayList = awayCands.slice(0, 4);
+  const homeIds = homeCands.slice(0, 3).map((t) => String(t.id));
+  const dates = [utcDay(-1), utcDay(0), utcDay(1)];
+  const boards = await Promise.all(dates.map((d) => getRecentScoreboard(d).catch(() => [])));
+  const seen = new Set();
+  const out = [];
+  for (const events of boards) {
+    for (const ev of events) {
+      if (!ev.id || seen.has(ev.id)) continue;
+      if (!homeIds.some((id) => opponentsMatch(ev, id, awayList))) continue;
+      seen.add(ev.id);
+      out.push(ev);
+    }
+  }
+  return out;
 }
 
 /* ------------------------------------------------------------------ */
@@ -391,36 +508,41 @@ function sortMatches(list) {
 /* ------------------------------------------------------------------ */
 async function fixturesBetween(homeCands, awayCands) {
   const awayList = awayCands.slice(0, 4);
-  for (const hc of homeCands.slice(0, 3)) {
-    for (const year of seasonYears()) {
-      let events;
-      try {
-        events = await getSchedule(hc.id, year);
-      } catch {
-        continue;
+  const recentEvents = await recentFixtures(homeCands, awayCands);
+  const recentIds = new Set(recentEvents.map((ev) => String(ev.id)));
+
+  const recentPromise = (async () => {
+    const built = await Promise.all(
+      recentEvents.slice(0, 6).map(async (ev) => buildMatch(await withLeague(ev)))
+    );
+    return built.filter(Boolean);
+  })();
+
+  const schedulePromise = (async () => {
+    for (const hc of homeCands.slice(0, 3)) {
+      for (const year of seasonYears()) {
+        let events;
+        try {
+          events = await getSchedule(hc.id, year);
+        } catch {
+          continue;
+        }
+        if (!events.length) continue;
+        const found = [];
+        for (const ev of events) {
+          if (recentIds.has(String(ev.id))) continue;
+          if (!opponentsMatch(ev, hc.id, awayList)) continue;
+          const m = buildMatch(ev);
+          if (m) found.push(m);
+        }
+        if (found.length) return found;
       }
-      if (!events.length) continue;
-      const found = [];
-      for (const ev of events) {
-        const comps = ev.competitions?.[0]?.competitors || [];
-        const mine = comps.find((x) => String(x.team?.id) === String(hc.id));
-        if (!mine) continue;
-        const other = comps.find((x) => x !== mine);
-        if (!other?.team) continue;
-        const otherName = other.team.displayName || "";
-        const ok = awayList.some(
-          (ac) =>
-            String(ac.id) === String(other.team.id) ||
-            nameSim(otherName, [ac.name, ac.shortName]) >= 0.55
-        );
-        if (!ok) continue;
-        const m = buildMatch(ev);
-        if (m) found.push(m);
-      }
-      if (found.length) return found;
     }
-  }
-  return [];
+    return [];
+  })();
+
+  const [recent, scheduled] = await Promise.all([recentPromise, schedulePromise]);
+  return recent.concat(scheduled);
 }
 
 /* ------------------------------------------------------------------ */
@@ -672,13 +794,11 @@ function listScorers(keyEvents) {
 
 app.get("/api/scorers", apiRateLimit, async (req, res) => {
   const eventId = String(req.query.event || "");
-  const league = String(req.query.league || "");
-  if (!/^\d+$/.test(eventId) || league.length < 2 || league.length > 40 || !/^[a-z0-9]+(?:[._-][a-z0-9]+)*$/i.test(league)) {
+  if (!/^\d+$/.test(eventId)) {
     return res.status(400).json({ error: "Bad match id." });
   }
   try {
-    const url = `${ESPN}/apis/site/v2/sports/soccer/${encodeURIComponent(league)}/summary?event=${eventId}`;
-    const j = await getJson(url, 3 * 60_000);
+    const j = await getSummary(eventId);
     const comp = j.header?.competitions?.[0] || {};
     const homeId = String(comp.competitors?.find((c) => c.homeAway === "home")?.team?.id || "");
     const awayId = String(comp.competitors?.find((c) => c.homeAway === "away")?.team?.id || "");
