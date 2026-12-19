@@ -410,7 +410,7 @@ function cancelText({ until, priceLabel, manageUrl }) {
   return `Your FSRM Premium subscription has been cancelled. You will not be charged again.${priceLabel ? `\nPlan: ${priceLabel}.` : ""}
 Your Premium stays active until ${when}. You can change your mind and resume it before then at ${manageUrl} (sign in, open "Manage plan" and click "Resume subscription").
 
-If you did not ask for this, reply to this email or contact jurbergsdeivids@gmail.com straight away.`;
+If you did not ask for this, reply to this email or contact footballscoreresultmaker@gmail.com straight away.`;
 }
 
 function cancelHtml({ until, priceLabel, manageUrl }) {
@@ -423,7 +423,7 @@ function cancelHtml({ until, priceLabel, manageUrl }) {
     <p style="margin:0 0 12px;font-size:15px;line-height:1.5">We have cancelled your FSRM Premium subscription. You will not be charged again.${priceLabel ? ` Your plan was <strong>${esc(priceLabel)}</strong>.` : ""}</p>
     <p style="margin:0 0 12px;font-size:15px;line-height:1.5">Your Premium stays active until <strong>${when}</strong>.</p>
     <p style="margin:0 0 16px;font-size:15px;line-height:1.5">Changed your mind? Sign in at <a href="${u}" style="color:#1f4737">${u}</a>, open <strong>Manage plan</strong> and click <strong>Resume subscription</strong> before then.</p>
-    <p style="margin:0;font-size:13px;line-height:1.5;color:#6b7a72">If you did not ask for this, reply to this email or contact jurbergsdeivids@gmail.com straight away.</p>
+    <p style="margin:0;font-size:13px;line-height:1.5;color:#6b7a72">If you did not ask for this, reply to this email or contact footballscoreresultmaker@gmail.com straight away.</p>
   </div>
 </body></html>`;
 }
