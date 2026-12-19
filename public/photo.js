@@ -279,7 +279,7 @@ function pixelEnhance(img, x0, y0, cw, ch) {
   return out;
 }
 
-// Plain high-quality scale for large photos, with light tone, colour and sharpening.
+// Plain scale for large photos, with light tone, colour and sharpening.
 function classicEnhance(img, x0, y0, cw, ch) {
   const out = makeCanvas(UPLOAD_FULL_W, UPLOAD_FULL_H);
   const g = out.getContext("2d", { willReadFrequently: true });
