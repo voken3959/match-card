@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
-  <meta name="theme-color" content="#17121f">
+  <meta name="theme-color" content="#130e1b">
   <meta name="description" content="Make a matchday score card from a SofaScore, FotMob or LiveScore link. Save it as a 4K PNG.">
   <title>FSRM — Football Score Result Maker</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -36,6 +36,52 @@
       <p class="tagline">Make a matchday score card from a SofaScore, FotMob or LiveScore link. Save it as a 4K PNG.</p>
     </header>
 
+    <section class="setup sheet" aria-labelledby="matchHead">
+      <div class="setup-info">
+        <div class="sec-head">
+          <span class="sec-num" aria-hidden="true">01</span>
+          <h2 id="matchHead">Pick the match</h2>
+        </div>
+        <ol id="howTo" class="howto">
+          <li>Open the match page on SofaScore, FotMob or LiveScore.</li>
+          <li>Copy the link from the address bar of your browser.</li>
+          <li>Paste the link here and press Make card.</li>
+        </ol>
+        <p class="howto-note">You can also type two team names with &quot;vs&quot; between them.</p>
+      </div>
+      <div class="setup-action">
+        <form id="resolve-form" class="resolve" autocomplete="off">
+          <label class="sr-only" for="q">Match link</label>
+          <input id="q" name="q" type="text" placeholder="Paste the match link" spellcheck="false" autocapitalize="off">
+          <button type="submit" id="go" class="btn primary">Make card</button>
+        </form>
+        <div id="status" class="status" role="status" aria-live="polite"></div>
+
+        <div id="matchBox" class="match-box" hidden>
+          <div class="match-line">
+            <span id="matchTitle" class="match-title"></span>
+          </div>
+          <div id="matchMeta" class="match-meta"></div>
+          <div id="crestRow" class="crest-row" hidden>
+            <span class="crest-label">Crest colour</span>
+            <div class="seg" role="group" aria-label="Crest colour">
+              <button type="button" class="seg-btn active" data-crest="auto" title="Pick the crest that shows best">Auto</button>
+              <button type="button" class="seg-btn" data-crest="original" title="Use the club's normal crest">Original</button>
+              <button type="button" class="seg-btn" data-crest="alt" title="Use the alternative colour crest">Alternative</button>
+            </div>
+          </div>
+          <div id="scorerRow" class="crest-row" hidden>
+            <span class="crest-label">Goal scorers</span>
+            <div class="seg" role="group" aria-label="Goal scorers">
+              <button type="button" class="seg-btn active" data-scorers="off">Off</button>
+              <button type="button" class="seg-btn" data-scorers="on">On</button>
+            </div>
+          </div>
+          <div id="candidates" class="candidates"></div>
+        </div>
+      </div>
+    </section>
+
     <section id="giveawaySection" class="giveaway" aria-labelledby="giveawayHead" hidden>
       <div class="giveaway-head">
         <h2 id="giveawayHead" class="giveaway-title">Premium giveaways</h2>
@@ -43,90 +89,6 @@
       </div>
       <div id="giveawayList" class="giveaway-list"></div>
       <p id="giveawayMsg" class="giveaway-msg" role="status" aria-live="polite"></p>
-    </section>
-
-    <section class="setup sheet" aria-labelledby="matchHead">
-      <div class="sec-head">
-        <span class="sec-num" aria-hidden="true">01</span>
-        <h2 id="matchHead">Pick the match</h2>
-      </div>
-      <ol id="howTo" class="howto">
-        <li>Open the match page on SofaScore, FotMob or LiveScore.</li>
-        <li>Copy the link from the address bar of your browser.</li>
-        <li>Paste the link here and press Make card.</li>
-      </ol>
-      <p class="howto-note">You can also type two team names with &quot;vs&quot; between them.</p>
-      <form id="resolve-form" class="resolve" autocomplete="off">
-        <label class="sr-only" for="q">Match link</label>
-        <input id="q" name="q" type="text" placeholder="Paste the match link" spellcheck="false" autocapitalize="off">
-        <button type="submit" id="go" class="btn primary">Make card</button>
-      </form>
-      <div id="status" class="status" role="status" aria-live="polite"></div>
-
-      <div id="matchBox" class="match-box" hidden>
-        <div class="match-line">
-          <span id="matchTitle" class="match-title"></span>
-        </div>
-        <div id="matchMeta" class="match-meta"></div>
-        <div id="crestRow" class="crest-row" hidden>
-          <span class="crest-label">Crest colour</span>
-          <div class="seg" role="group" aria-label="Crest colour">
-            <button type="button" class="seg-btn active" data-crest="auto" title="Pick the crest that shows best">Auto</button>
-            <button type="button" class="seg-btn" data-crest="original" title="Use the club's normal crest">Original</button>
-            <button type="button" class="seg-btn" data-crest="alt" title="Use the alternative colour crest">Alternative</button>
-          </div>
-        </div>
-        <div id="scorerRow" class="crest-row" hidden>
-          <span class="crest-label">Goal scorers</span>
-          <div class="seg" role="group" aria-label="Goal scorers">
-            <button type="button" class="seg-btn active" data-scorers="off">Off</button>
-            <button type="button" class="seg-btn" data-scorers="on">On</button>
-          </div>
-        </div>
-        <div id="candidates" class="candidates"></div>
-      </div>
-    </section>
-
-    <section id="photoSection" class="photo sheet" aria-labelledby="photoHead">
-      <div class="sec-head">
-        <span class="sec-num" aria-hidden="true">02</span>
-        <h2 id="photoHead">Add a photo</h2>
-        <span class="hint">Stays on your device</span>
-      </div>
-      <input id="fileInput" type="file" accept="image/*" hidden>
-      <div class="photo-pick-row">
-        <button type="button" id="photoPick" class="photo-pick">
-          <img id="photoThumb" class="photo-thumb" alt="" hidden>
-          <span class="photo-pick-icon" aria-hidden="true">
-            <svg class="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="1.6"/><path d="m21 15-4.5-4.5L6 20"/></svg>
-          </span>
-          <span id="photoPickText">Add photo</span>
-        </button>
-        <button type="button" id="removePhoto" class="btn ghost small" hidden>Remove photo</button>
-      </div>
-      <p class="hint photo-note">Choose a photo for the background of your card. It is cleaned up and cut to 4K size. It is never uploaded to us.</p>
-      <div id="photoCtl" class="photo-ctl" hidden>
-        <label class="zoom-row" for="zoom">Zoom
-          <input id="zoom" type="range" min="100" max="260" value="100" step="2">
-        </label>
-        <div class="photo-row">
-          <span class="hint">Made 4K, sharper and more colourful.</span>
-          <button type="button" id="resetPhoto" class="btn ghost small">Reset zoom</button>
-        </div>
-      </div>
-    </section>
-
-    <section id="saveSection" class="save sheet" aria-labelledby="saveHead">
-      <div class="sec-head">
-        <span class="sec-num" aria-hidden="true">03</span>
-        <h2 id="saveHead">Save your card</h2>
-      </div>
-      <button type="button" id="download" class="btn primary big" aria-describedby="freeLimit" disabled>Download 4K PNG</button>
-      <div class="save-foot">
-        <span id="exportHint" class="hint">PNG · 3072 × 3840 px</span>
-        <button type="button" id="removeWatermarkBtn" class="btn ghost small">Remove watermark</button>
-      </div>
-      <p id="freeLimit" class="limit-note" aria-live="polite" aria-atomic="true"><strong id="dailyCount">0/3</strong> <span id="limitText">games today</span></p>
     </section>
 
     <section class="stage" aria-label="Card preview">
@@ -160,6 +122,49 @@
       </div>
       </div>
     </section>
+
+    <div class="rail">
+      <section id="photoSection" class="photo sheet" aria-labelledby="photoHead">
+        <div class="sec-head">
+          <span class="sec-num" aria-hidden="true">02</span>
+          <h2 id="photoHead">Add a photo</h2>
+          <span class="hint">Stays on your device</span>
+        </div>
+        <input id="fileInput" type="file" accept="image/*" hidden>
+        <div class="photo-pick-row">
+          <button type="button" id="photoPick" class="photo-pick">
+            <img id="photoThumb" class="photo-thumb" alt="" hidden>
+            <span class="photo-pick-icon" aria-hidden="true">
+              <svg class="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="1.6"/><path d="m21 15-4.5-4.5L6 20"/></svg>
+            </span>
+            <span id="photoPickText">Add photo</span>
+          </button>
+          <button type="button" id="removePhoto" class="btn ghost small" hidden>Remove photo</button>
+        </div>
+        <p class="hint photo-note">Choose a photo for the background of your card. It is cleaned up and cut to 4K size. It is never uploaded to us.</p>
+        <div id="photoCtl" class="photo-ctl" hidden>
+          <label class="zoom-row" for="zoom">Zoom
+            <input id="zoom" type="range" min="100" max="260" value="100" step="2">
+          </label>
+          <div class="photo-row">
+            <span class="hint">Made 4K, sharper and more colourful.</span>
+            <button type="button" id="resetPhoto" class="btn ghost small">Reset zoom</button>
+          </div>
+        </div>
+      </section>
+      <section id="saveSection" class="save sheet" aria-labelledby="saveHead">
+        <div class="sec-head">
+          <span class="sec-num" aria-hidden="true">03</span>
+          <h2 id="saveHead">Save your card</h2>
+        </div>
+        <button type="button" id="download" class="btn primary big" aria-describedby="freeLimit" disabled>Download 4K PNG</button>
+        <div class="save-foot">
+          <span id="exportHint" class="hint">PNG · 3072 × 3840 px</span>
+          <button type="button" id="removeWatermarkBtn" class="btn ghost small">Remove watermark</button>
+        </div>
+        <p id="freeLimit" class="limit-note" aria-live="polite" aria-atomic="true"><strong id="dailyCount">0/3</strong> <span id="limitText">games today</span></p>
+      </section>
+    </div>
 
     <section id="historySection" class="history" aria-labelledby="historyHead">
       <div class="history-head">
