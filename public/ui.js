@@ -62,7 +62,7 @@ async function onFile(file) {
     return;
   }
   const seq = ++uploadSeq;
-  setStatus("loading", "Making your photo 4K…");
+  setStatus("loading", "Preparing your photo…");
   await new Promise((r) => setTimeout(r, 30));
   let enhanced = null;
   try {
@@ -258,7 +258,7 @@ const CARD_EXPORT_H = 3840;
 async function download() {
   if (!state.match || els.download.disabled) return;
   limits.setBusy(true);
-  setStatus("loading", "Making the 4K PNG…");
+  setStatus("loading", "Making the PNG…");
   await new Promise((r) => setTimeout(r, 30));
   try {
     const out = makeCanvas(CARD_EXPORT_W, CARD_EXPORT_H);
