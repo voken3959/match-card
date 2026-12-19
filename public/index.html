@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#130e1b">
-  <meta name="description" content="Make a matchday score card from a SofaScore, FotMob or LiveScore link. Save it as a 4K PNG.">
+  <meta name="description" content="Make a matchday score card from a SofaScore, FotMob or LiveScore link. Recommended with 4K images.">
   <title>FSRM — Football Score Result Maker</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/fonts/ptsans-400.woff2" as="font" type="font/woff2" crossorigin>
@@ -34,7 +34,7 @@
           <button type="button" id="signOutBtn" class="btn ghost small" hidden>Sign out</button>
         </div>
       </div>
-      <p class="tagline">Make a matchday score card from a SofaScore, FotMob or LiveScore link. Save it as a 4K PNG.</p>
+      <p class="tagline">Make a matchday score card from a SofaScore, FotMob or LiveScore link. Recommended with 4K images.</p>
     </header>
 
     <section class="setup sheet" aria-labelledby="matchHead">
@@ -150,13 +150,13 @@
           </button>
           <button type="button" id="removePhoto" class="btn ghost small" hidden>Remove photo</button>
         </div>
-        <p class="hint photo-note">Choose a photo for the background of your card. It is cleaned up and cut to 4K size. It is never uploaded to us.</p>
+        <p class="hint photo-note">Choose a photo for the background of your card. Recommended with 4K images. It is never uploaded to us.</p>
         <div id="photoCtl" class="photo-ctl" hidden>
           <label class="zoom-row" for="zoom">Zoom
             <input id="zoom" type="range" min="100" max="260" value="100" step="2">
           </label>
           <div class="photo-row">
-            <span class="hint">Made 4K, sharper and more colourful.</span>
+            <span class="hint">Recommended with 4K images.</span>
             <button type="button" id="resetPhoto" class="btn ghost small">Reset zoom</button>
           </div>
         </div>
@@ -166,7 +166,7 @@
           <span class="sec-num" aria-hidden="true">03</span>
           <h2 id="saveHead">Save your card</h2>
         </div>
-        <button type="button" id="download" class="btn primary big" aria-describedby="freeLimit" disabled>Download 4K PNG</button>
+        <button type="button" id="download" class="btn primary big" aria-describedby="freeLimit" disabled>Download PNG</button>
         <div class="save-foot">
           <span id="exportHint" class="hint">PNG · 3072 × 3840 px</span>
           <button type="button" id="removeWatermarkBtn" class="btn ghost small">Remove watermark</button>
