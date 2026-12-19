@@ -246,7 +246,7 @@
   flex: 1;
   min-width: 0;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 3px;
 }
 .fmt-btn {
@@ -310,10 +310,6 @@
   opacity: 0.85;
 }
 .fmt-btn[data-fmt="classic"] .fmt-glyph::after { left: 2px; right: 2px; bottom: 0; height: 8px; border-radius: 2px 2px 0 0; }
-.fmt-btn[data-fmt="banner"] .fmt-glyph::after { left: 2px; right: 2px; top: 0; height: 8px; border-radius: 0 0 2px 2px; }
-.fmt-btn[data-fmt="poster"] .fmt-glyph::after { left: 2px; right: 2px; bottom: 0; height: 10px; border-radius: 2px 2px 0 0; }
-.fmt-btn[data-fmt="float"] .fmt-glyph::after { left: 2px; right: 2px; top: 6px; height: 8px; border-radius: 2px; }
-.fmt-btn[data-fmt="sidebar"] .fmt-glyph::after { top: 0; right: 0; bottom: 0; width: 8px; border-radius: 2px 0 0 2px; }
 .fmt-btn[data-fmt="fulltime"] .fmt-glyph::after {
   left: 0;
   right: 0;
@@ -405,10 +401,6 @@
 .photo-placeholder-note { font-size: 11px; color: var(--muted); line-height: 1.2; }
 /* Keep the button over open space on the card, clear of the score panel. */
 .canvas-wrap[data-format="classic"] .photo-placeholder,
-.canvas-wrap[data-format="poster"] .photo-placeholder { top: 34%; }
-.canvas-wrap[data-format="banner"] .photo-placeholder { top: 66%; }
-.canvas-wrap[data-format="float"] .photo-placeholder { top: 15%; }
-.canvas-wrap[data-format="sidebar"] .photo-placeholder { left: 26%; top: 50%; }
 .canvas-wrap[data-format="fulltime"] .photo-placeholder { top: 34%; }
 .canvas-wrap.editing .photo-placeholder,
 .canvas-wrap:has(#layoutOverlay:not([hidden])) .photo-placeholder { display: none; }
