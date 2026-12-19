@@ -235,29 +235,16 @@ function roundedRectPath(x, y, w, h, r) {
   ctx.closePath();
 }
 
+// Classic panel: rounded top corners, open at the card's bottom edge.
 function panelPath(panel, forStroke) {
-  const { x, y, w, h, r, corners } = panel;
-  if (corners === "all") {
-    roundedRectPath(x, y, w, h, r);
-    return;
-  }
+  const { x, y, w, h, r } = panel;
   ctx.beginPath();
-  if (corners === "top") {
-    ctx.moveTo(x, y + h);
-    ctx.lineTo(x, y + r);
-    ctx.arcTo(x, y, x + r, y, r);
-    ctx.lineTo(x + w - r, y);
-    ctx.arcTo(x + w, y, x + w, y + r, r);
-    ctx.lineTo(x + w, y + h);
-  } else {
-    ctx.moveTo(x, y);
-    ctx.lineTo(x + w, y);
-    ctx.lineTo(x + w, y + h - r);
-    ctx.arcTo(x + w, y + h, x + w - r, y + h, r);
-    ctx.lineTo(x + r, y + h);
-    ctx.arcTo(x, y + h, x, y + h - r, r);
-    ctx.lineTo(x, y);
-  }
+  ctx.moveTo(x, y + h);
+  ctx.lineTo(x, y + r);
+  ctx.arcTo(x, y, x + r, y, r);
+  ctx.lineTo(x + w - r, y);
+  ctx.arcTo(x + w, y, x + w, y + r, r);
+  ctx.lineTo(x + w, y + h);
   if (!forStroke) ctx.closePath();
 }
 
@@ -338,16 +325,6 @@ function drawNumber(str, cx, baseline, size) {
   ctx.restore();
 }
 
-function drawScoreDash(d) {
-  if (!d) return;
-  ctx.save();
-  setShadow("rgba(0,0,0,0.45)", 16, 4);
-  ctx.fillStyle = "rgba(255,255,255,0.96)";
-  roundedRectPath(d.x - d.w / 2, d.y - d.h / 2, d.w, d.h, d.h / 2);
-  ctx.fill();
-  ctx.restore();
-}
-
 function drawScore(score) {
   if (!score) return;
   if (score.kind === "split") {
@@ -356,7 +333,6 @@ function drawScore(score) {
       return;
     }
     drawNumber(score.home.str, score.home.cx, score.home.baseline, score.home.size);
-    drawScoreDash(score.dash);
     drawNumber(score.away.str, score.away.cx, score.away.baseline, score.away.size);
     return;
   }
@@ -530,7 +506,7 @@ function drawCard() {
   drawOverlays();
   const layout = computeLayout();
   const items = buildItems(layout);
-  // New formats keep their panel borders crisp; Classic keeps the old fade order.
+  // Full Time keeps its panel borders crisp; Classic keeps the old fade order.
   const fadeEarly = layout.format !== "classic";
   if (fadeEarly) drawEdgeFade();
   if (layout.wave) drawWave(layout.wave);
