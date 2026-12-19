@@ -168,14 +168,50 @@
 .stage-limit .btn { border-color: rgba(255, 143, 163, 0.42); }
 .layout-bar {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
   border-radius: var(--r-pill);
   padding: 7px 8px 7px 20px;
 }
+.layout-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .layout-bar .hint { flex: 1 1 160px; min-width: 0; color: var(--muted); font-size: 12.5px; line-height: 1.35; }
 .layout-actions { display: flex; align-items: center; gap: 6px; flex: none; }
+/* Two rows while the layout editor is open: a pill shape does not fit. */
+.layout-bar.editing { border-radius: var(--r-surface, var(--r-lg)); }
+.layout-snap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding-top: 7px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.snap-toggle[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: rgba(228, 104, 58, 0.14);
+  color: var(--ink);
+}
+.snap-step { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.snap-input {
+  width: 56px;
+  height: 30px;
+  padding: 0 4px 0 8px;
+  background: var(--field);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  color: var(--ink);
+  font: inherit;
+  text-align: center;
+  outline: none;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+.snap-input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(228, 104, 58, 0.2);
+}
 
 /* ---------- card design picker ---------- */
 .format-bar {
@@ -210,7 +246,7 @@
   flex: 1;
   min-width: 0;
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 3px;
 }
 .fmt-btn {
@@ -245,12 +281,6 @@
 .fmt-btn.locked .fmt-glyph { opacity: 0.55; }
 .fmt-btn.locked:hover { color: var(--ink); }
 .fmt-btn.locked:hover .fmt-glyph { opacity: 0.8; }
-@media (min-width: 521px) {
-  .fmt-btn.locked { padding-left: 2px; padding-right: 17px; }
-}
-@media (min-width: 521px) and (max-width: 1080px) {
-  .fmt-btn.locked .fmt-glyph { display: none; }
-}
 .fmt-lock {
   display: none;
   position: absolute;
@@ -284,6 +314,15 @@
 .fmt-btn[data-fmt="poster"] .fmt-glyph::after { left: 2px; right: 2px; bottom: 0; height: 10px; border-radius: 2px 2px 0 0; }
 .fmt-btn[data-fmt="float"] .fmt-glyph::after { left: 2px; right: 2px; top: 6px; height: 8px; border-radius: 2px; }
 .fmt-btn[data-fmt="sidebar"] .fmt-glyph::after { top: 0; right: 0; bottom: 0; width: 8px; border-radius: 2px 0 0 2px; }
+.fmt-btn[data-fmt="fulltime"] .fmt-glyph::after {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 10px;
+  border-radius: 0;
+  background: #8f7bff;
+  clip-path: polygon(0 40%, 100% 0, 100% 100%, 0 100%);
+}
 .fmt-name {
   min-width: 0;
   overflow: hidden;
@@ -370,6 +409,7 @@
 .canvas-wrap[data-format="banner"] .photo-placeholder { top: 66%; }
 .canvas-wrap[data-format="float"] .photo-placeholder { top: 15%; }
 .canvas-wrap[data-format="sidebar"] .photo-placeholder { left: 26%; top: 50%; }
+.canvas-wrap[data-format="fulltime"] .photo-placeholder { top: 34%; }
 .canvas-wrap.editing .photo-placeholder,
 .canvas-wrap:has(#layoutOverlay:not([hidden])) .photo-placeholder { display: none; }
 
@@ -381,6 +421,12 @@
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
+}
+/* Snap grid: lines every snap step (the size is set from the snap setting). */
+.layout-overlay.snap-on {
+  background-image:
+    linear-gradient(to right, rgba(242, 238, 228, 0.16) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(242, 238, 228, 0.16) 1px, transparent 1px);
 }
 .lay-item {
   position: absolute;
@@ -408,6 +454,10 @@
   z-index: 2;
 }
 .lay-item.dragging { cursor: grabbing; z-index: 3; transition: none; }
+/* The status text can sit inside the score box (Full Time design): keep it on
+   top so a click or tap on it never lands on the score box. */
+.lay-item[data-item="label"] { z-index: 4; }
+.lay-item[data-item="label"].dragging { z-index: 5; }
 .lay-handle {
   display: none;
   position: absolute;
@@ -514,6 +564,7 @@
   .fmt-lock { top: 3px; right: 3px; }
   .layout-bar { padding: 8px 8px 8px 14px; gap: 8px; border-radius: var(--r-inset); }
   .layout-bar .hint { flex: 1 1 0; font-size: 12px; }
+  .layout-snap { font-size: 12px; padding-top: 6px; }
   .save-foot .hint { flex-basis: 100%; }
   .save-foot #removeWatermarkBtn { width: 100%; }
   .preview-marks { font-size: clamp(15px, 4.2vw, 22px); }
@@ -526,6 +577,7 @@
   .fmt-btn { min-height: 44px; }
   .photo-pick { min-height: 48px; }
   .hist-item { min-height: 44px; }
+  .snap-input { height: 44px; }
   .zoom-row { min-height: 44px; }
   .zoom-row input[type="range"] { height: 44px; margin: 0; background: transparent; }
   .zoom-row input[type="range"]::-webkit-slider-runnable-track {
