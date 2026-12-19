@@ -88,6 +88,7 @@ a:hover { color: var(--ink); }
   grid-template-columns: minmax(0, 430px) minmax(0, 1fr);
   grid-template-areas:
     "masthead masthead"
+    "giveaway giveaway"
     "setup stage"
     "photo stage"
     "save stage"
@@ -433,7 +434,7 @@ a:hover { color: var(--ink); }
 @media (max-width: 940px) {
   .app {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "masthead" "setup" "stage" "history" "photo" "save" "footer";
+    grid-template-areas: "masthead" "giveaway" "setup" "stage" "history" "photo" "save" "footer";
     gap: 16px;
     padding: 20px 18px 44px;
     max-width: 640px;

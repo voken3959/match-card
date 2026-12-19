@@ -1,0 +1,183 @@
+/* ---------- FSRM giveaway admin ---------- */
+.admin {
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 28px 24px 64px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.admin-top {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  border-top: 3px solid var(--gold);
+  border-bottom: 1px solid var(--line-strong);
+  padding: 14px 0 16px;
+}
+.admin-top h1 {
+  margin: 2px 0 0;
+  font-weight: 700;
+  font-size: 34px;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+.admin-who { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.admin-who-text { font-size: 12.5px; color: var(--muted); }
+.admin-app { display: flex; flex-direction: column; gap: 16px; }
+.admin-app[hidden] { display: none; }
+.admin-note { margin: 0; font-size: 13.5px; line-height: 1.5; color: var(--muted); }
+.admin-gate {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.admin-gate p { margin: 0; font-size: 13.5px; line-height: 1.5; color: var(--ink-2); }
+.admin-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  box-shadow: var(--shadow);
+}
+.admin-card h2 { margin: 0; font-weight: 700; font-size: 19px; line-height: 1.2; color: var(--ink); }
+.admin-h2 {
+  margin: 0 0 10px;
+  font-weight: 700;
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+.admin-form { display: flex; flex-direction: column; gap: 12px; }
+.admin-row { display: flex; gap: 12px; flex-wrap: wrap; }
+.admin-row .admin-field { flex: 1 1 190px; min-width: 0; }
+.admin-row .admin-field-small { flex: 0 1 120px; }
+.admin-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.admin-label {
+  font-weight: 700;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.admin-input {
+  width: 100%;
+  background: var(--field);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  color: var(--ink);
+  font: inherit;
+  font-size: 15px;
+  padding: 10px 12px;
+  outline: none;
+  color-scheme: dark;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+.admin-input::placeholder { color: #8b948a; }
+.admin-input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(228, 104, 58, 0.2);
+}
+.admin-actions { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; }
+.admin-actions .hint { flex: 1 1 240px; line-height: 1.4; }
+.admin-msg { margin: 0; font-size: 13px; line-height: 1.45; }
+.admin-msg:empty { display: none; }
+.admin-msg.error {
+  color: var(--danger);
+  background: rgba(255, 138, 120, 0.08);
+  border: 1px solid rgba(255, 138, 120, 0.34);
+  border-radius: var(--r-sm);
+  padding: 9px 11px;
+}
+.admin-msg.ok { color: var(--ok); }
+.admin-msg.info { color: var(--muted); }
+.admin-list { display: flex; flex-direction: column; gap: 12px; }
+.gva-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  padding: 15px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.gva-card.gva-open { border-color: var(--line-strong); border-left: 3px solid var(--gold); }
+.gva-head { display: flex; align-items: center; justify-content: space-between; gap: 8px 10px; flex-wrap: wrap; }
+.gva-title { margin: 0; font-weight: 700; font-size: 17px; line-height: 1.25; color: var(--ink); }
+.gva-badge {
+  font-weight: 700;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.gva-badge-open { color: var(--gold); border-color: rgba(232, 185, 94, 0.5); }
+.gva-badge-drawn { color: var(--ok); border-color: rgba(143, 211, 162, 0.42); }
+.gva-badge-wait { color: var(--accent); border-color: rgba(228, 104, 58, 0.5); }
+.gva-line { margin: 0; font-size: 13px; line-height: 1.45; color: var(--ink-2); }
+.gva-meta { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--muted); }
+.gva-winners {
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--ink-2);
+  word-break: break-word;
+}
+.gva-winners strong { color: var(--gold); font-weight: 700; }
+.gva-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 3px; }
+.gva-details { margin-top: 2px; }
+.gva-details summary { cursor: pointer; font-size: 12.5px; font-weight: 700; color: var(--muted); }
+.gva-details summary:hover { color: var(--ink); }
+.gva-entries {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+  max-height: 260px;
+  overflow-y: auto;
+}
+.gva-entries li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 3px;
+  word-break: break-word;
+}
+.gva-entries time { color: var(--faint); font-size: 11.5px; white-space: nowrap; }
+
+@media (max-width: 560px) {
+  .admin { padding: 18px 14px 48px; gap: 14px; }
+  .admin-top h1 { font-size: 28px; }
+  .admin-card { padding: 14px; }
+  .gva-card { padding: 13px; }
+}
+@media (max-width: 520px), (pointer: coarse) {
+  .admin-input { min-height: 44px; }
+  .gva-actions .btn { min-height: 44px; }
+}

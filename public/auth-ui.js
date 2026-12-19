@@ -111,6 +111,10 @@ function openAuth(note) {
   auth.email.select();
 }
 
+export function promptSignIn(note) {
+  openAuth(note || "");
+}
+
 function authSetBusy(busy) {
   authBusy = busy;
   auth.send.disabled = busy;
@@ -215,14 +219,22 @@ function syncAccountButtons() {
   if (auth.manageBtn) auth.manageBtn.hidden = !(authUser && (premium || managePlan));
 }
 
+function notifyAuth() {
+  try {
+    document.dispatchEvent(new CustomEvent("fsrm:auth", { detail: { email: authUser || "" } }));
+  } catch {}
+}
+
 function authSetUser(email) {
   authUser = email || null;
   if (!authUser) {
     managePlan = false;
     setPremium(false);
+    notifyAuth();
     return;
   }
   syncAccountButtons();
+  notifyAuth();
 }
 
 function setPremium(on) {
@@ -401,6 +413,25 @@ function renderBilling(data) {
         "This account has complimentary Premium. No payment is taken and there is nothing to cancel."
       )
     );
+    setBillingButtons("none");
+    return;
+  }
+
+  if (data && data.gift) {
+    body.append(el("p", "billing-state", "Giveaway Premium"));
+    body.append(
+      el(
+        "p",
+        "billing-note",
+        "You won Premium in an FSRM giveaway. No payment is taken and there is nothing to cancel."
+      )
+    );
+    if (data.gift.until) {
+      const until = todayText(data.gift.until);
+      if (until) body.append(el("p", "billing-plan", `Premium stays active until ${until}.`));
+    } else {
+      body.append(el("p", "billing-plan", "Premium is active with no end date."));
+    }
     setBillingButtons("none");
     return;
   }

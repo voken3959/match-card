@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="/styles.css">
   <link rel="stylesheet" href="/dialogs.css">
   <link rel="stylesheet" href="/panels.css">
+  <link rel="stylesheet" href="/giveaway.css">
 </head>
 <body>
   <main class="app">
@@ -34,6 +35,15 @@
       </div>
       <p class="tagline">Make a matchday score card from a SofaScore, FotMob or LiveScore link. Save it as a 4K PNG.</p>
     </header>
+
+    <section id="giveawaySection" class="giveaway" aria-labelledby="giveawayHead" hidden>
+      <div class="giveaway-head">
+        <h2 id="giveawayHead" class="giveaway-title">Premium giveaways</h2>
+        <span class="giveaway-free">Free to enter</span>
+      </div>
+      <div id="giveawayList" class="giveaway-list"></div>
+      <p id="giveawayMsg" class="giveaway-msg" role="status" aria-live="polite"></p>
+    </section>
 
     <section class="setup sheet" aria-labelledby="matchHead">
       <div class="sec-head">
@@ -256,7 +266,7 @@
   <dialog id="billingDialog" class="auth-dialog billing-dialog" aria-labelledby="billingTitle">
     <div class="auth-box">
       <div class="auth-head">
-        <h2 id="billingTitle">Your subscription</h2>
+        <h2 id="billingTitle">Your plan</h2>
         <button type="button" id="billingClose" class="auth-x" aria-label="Close">
           <svg class="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg>
         </button>
@@ -272,5 +282,6 @@
   </dialog>
 
   <script src="/ui.js" type="module"></script>
+  <script src="/giveaway-ui.js" type="module"></script>
 </body>
 </html>

@@ -3,6 +3,7 @@
 import crypto from "node:crypto";
 import express from "express";
 import { emailConfigured, sendMail } from "./mail.js";
+import { activeGrant } from "./giveaway.js";
 
 // Complimentary Premium. The address is stored as a SHA-256 hash, so it is not
 // written in plain text in this public repository.
@@ -165,6 +166,7 @@ export async function hasPremium(email, fresh = false) {
   const key = String(email || "").trim().toLowerCase();
   if (!key) return false;
   if (isComp(key)) return true;
+  if (await activeGrant(key)) return true;
   if (!premiumReady()) return false;
   const hit = cache.get(key);
   if (!fresh && hit && hit.exp > Date.now()) return hit.val;
@@ -585,12 +587,21 @@ export function mountPremium(app, sessionEmail) {
     const email = sessionEmail(req);
     if (!email) return res.status(401).json({ error: "Sign in first." });
     if (isComp(email.toLowerCase())) return res.json({ comp: true, active: true, subscription: null });
-    if (!premiumReady()) return res.json({ comp: false, active: false, subscription: null });
+    let grant = null;
+    try {
+      grant = await activeGrant(email);
+    } catch {}
+    const gift = grant
+      ? { until: grant.until == null ? null : new Date(grant.until).toISOString(), title: grant.title || "" }
+      : null;
+    if (!premiumReady()) return res.json({ comp: false, active: Boolean(gift), gift, subscription: null });
     try {
       const pick = await findSubscription(email);
       const info = pick ? subInfo(pick.sub) : null;
-      res.json({ comp: false, active: Boolean(info && info.active), subscription: info });
+      if (info && info.active) return res.json({ comp: false, active: true, subscription: info });
+      res.json({ comp: false, active: Boolean(gift), gift, subscription: info });
     } catch (e) {
+      if (gift) return res.json({ comp: false, active: true, gift, subscription: null });
       console.error("premium subscription lookup failed:", e?.message || e);
       res.status(502).json({ error: "Could not load your subscription. Try again in a moment." });
     }

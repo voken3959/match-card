@@ -3,6 +3,7 @@
 import crypto from "node:crypto";
 import express from "express";
 import { mountPremium } from "./premium.js";
+import { mountGiveaway } from "./giveaway.js";
 import { emailConfigured, sendMail } from "./mail.js";
 
 const CODE_TTL_MS = 10 * 60_000;
@@ -315,4 +316,5 @@ export function mountAuth(app) {
 
   app.use("/api/auth", router);
   mountPremium(app, sessionEmail);
+  mountGiveaway(app, sessionEmail);
 }

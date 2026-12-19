@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0f1411">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Giveaway admin | FSRM</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/admin.css">
+</head>
+<body>
+  <main class="admin">
+    <header class="admin-top">
+      <div>
+        <p class="eyebrow">FSRM admin</p>
+        <h1>Giveaways</h1>
+      </div>
+      <div class="admin-who">
+        <span id="adminWho" class="admin-who-text"></span>
+        <a class="btn ghost small" href="/">Back to site</a>
+      </div>
+    </header>
+
+    <div id="adminGate" class="admin-gate">
+      <p>Loading…</p>
+    </div>
+
+    <div id="adminApp" class="admin-app" hidden>
+      <section class="admin-card" aria-labelledby="createHead">
+        <h2 id="createHead">Create a giveaway</h2>
+        <form id="createForm" class="admin-form" novalidate>
+          <label class="admin-field">
+            <span class="admin-label">Title</span>
+            <input id="gvTitle" class="admin-input" type="text" maxlength="80" placeholder="December giveaway" autocomplete="off" required>
+          </label>
+          <div class="admin-row">
+            <label class="admin-field">
+              <span class="admin-label">Prize for each winner</span>
+              <select id="gvPrize" class="admin-input">
+                <option value="7">1 week of Premium</option>
+                <option value="14">2 weeks of Premium</option>
+                <option value="21">3 weeks of Premium</option>
+                <option value="30" selected>1 month of Premium</option>
+                <option value="90">3 months of Premium</option>
+                <option value="custom">Custom number of days</option>
+                <option value="unlimited">Unlimited (no end date)</option>
+              </select>
+            </label>
+            <label class="admin-field" id="gvDaysField" hidden>
+              <span class="admin-label">Days of Premium</span>
+              <input id="gvDays" class="admin-input" type="number" min="1" max="3650" step="1" value="14" inputmode="numeric">
+            </label>
+            <label class="admin-field admin-field-small">
+              <span class="admin-label">Winners</span>
+              <input id="gvWinners" class="admin-input" type="number" min="1" max="100" step="1" value="3" inputmode="numeric">
+            </label>
+          </div>
+          <label class="admin-field">
+            <span class="admin-label">Entries close</span>
+            <input id="gvCloses" class="admin-input" type="datetime-local">
+          </label>
+          <div class="admin-actions">
+            <button type="submit" id="gvCreate" class="btn primary">Create giveaway</button>
+            <span class="hint">Entry is free. Visitors sign in, click Enter giveaway, and winners get Premium at the draw.</span>
+          </div>
+        </form>
+      </section>
+
+      <p id="adminMsg" class="admin-msg" role="status" aria-live="polite"></p>
+
+      <section aria-labelledby="listHead">
+        <h2 id="listHead" class="admin-h2">Your giveaways</h2>
+        <div id="gvAdminList" class="admin-list"></div>
+        <p id="adminEmpty" class="admin-note" hidden>No giveaways yet. Create one above.</p>
+      </section>
+    </div>
+  </main>
+  <script src="/admin.js" type="module"></script>
+</body>
+</html>
