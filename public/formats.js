@@ -1,4 +1,4 @@
-/* Card designs: geometry for the Classic card and the four extra formats. */
+/* Card designs: geometry for the Classic card and the five extra formats. */
 
 export const FORMATS = [
   { id: "classic", name: "Classic", hint: "Classic: score panel at the bottom" },
@@ -6,6 +6,7 @@ export const FORMATS = [
   { id: "poster", name: "Poster", hint: "Poster: crests above the score" },
   { id: "float", name: "Float", hint: "Centre card: floating panel in the middle" },
   { id: "sidebar", name: "Sidebar", hint: "Side panel: score down the right side" },
+  { id: "fulltime", name: "Full Time", hint: "Full Time: big score over a purple wave" },
 ];
 const FORMAT_IDS = new Set(FORMATS.map((f) => f.id));
 
@@ -34,6 +35,44 @@ const POSTER = {
   vsStart: 112,
   scorersGapTop: 40,
   padBottom: 30,
+};
+const FULLTIME = {
+  wave: { left: 1020 },
+  scoreBase: 1165,
+  numStart: 222,
+  numMin: 88,
+  numSpan: 416,
+  scoreGap: 14,
+  labelCy: 1080,
+  labelCyVs: 998,
+  labelStart: 40,
+  labelMin: 20,
+  labelMaxW: 150,
+  labelTracking: 2,
+  vsStart: 176,
+  vsMin: 84,
+  vsMaxW: 300,
+  vsBase: 1170,
+  crestBox: 74,
+  tileW: 112,
+  tileH: 112,
+  tileR: 12,
+  homeCx: 252,
+  awayCx: 828,
+  crestCy: 1068,
+  scorersBottom: 998,
+  scorersMaxH: 300,
+  waveSlope: 85,
+  rowBase: 1292,
+  rowSize: 27,
+  rowMin: 14,
+  rowTracking: 1.5,
+  rowGap: 30,
+  rowMaxW: 960,
+  logoW: 118,
+  logoH: 68,
+  logoGap: 20,
+  logoCy: 1296,
 };
 const SIDE = {
   labelBase: 40,
@@ -202,6 +241,49 @@ function scorerMetrics(ctx, homeRows, awayRows, rows, geo, maxH) {
   return { lh, fs, cols };
 }
 
+// League logo files can be square images with wide empty margins. Find the
+// visible part once, so the Full Time row can size the logo by its real shape.
+const LOGO_CROPS = new WeakMap();
+
+export function leagueLogoCrop(img) {
+  if (!img || !img.naturalWidth) return null;
+  if (LOGO_CROPS.has(img)) return LOGO_CROPS.get(img);
+  let crop = { sx: 0, sy: 0, sw: img.naturalWidth, sh: img.naturalHeight };
+  try {
+    const c = document.createElement("canvas");
+    c.width = img.naturalWidth;
+    c.height = img.naturalHeight;
+    const g = c.getContext("2d", { willReadFrequently: true });
+    g.drawImage(img, 0, 0);
+    const { data } = g.getImageData(0, 0, c.width, c.height);
+    let x0 = c.width;
+    let y0 = c.height;
+    let x1 = -1;
+    let y1 = -1;
+    for (let y = 0; y < c.height; y++) {
+      for (let x = 0; x < c.width; x++) {
+        if (data[(y * c.width + x) * 4 + 3] < 13) continue;
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+      }
+    }
+    if (x1 >= x0 && y1 >= y0) {
+      const pad = 2;
+      x0 = Math.max(0, x0 - pad);
+      y0 = Math.max(0, y0 - pad);
+      x1 = Math.min(c.width - 1, x1 + pad);
+      y1 = Math.min(c.height - 1, y1 + pad);
+      crop = { sx: x0, sy: y0, sw: x1 - x0 + 1, sh: y1 - y0 + 1 };
+    }
+  } catch {
+    // A blocked or tainted image keeps the full frame.
+  }
+  LOGO_CROPS.set(img, crop);
+  return crop;
+}
+
 function cardData(state, label) {
   const m = state.match;
   const hasScore = m ? m.homeScore != null && m.awayScore != null : true;
@@ -211,8 +293,11 @@ function cardData(state, label) {
     label,
     hasScore,
     hasLogo: Boolean(state.leagueLogo && state.leagueLogo.naturalWidth),
+    logoImg: state.leagueLogo && state.leagueLogo.naturalWidth ? state.leagueLogo : null,
     homeNum: hasScore ? (m ? String(m.homeScore) : "0") : null,
     awayNum: hasScore ? (m ? String(m.awayScore) : "0") : null,
+    homeName: m ? m.home?.short || m.home?.name || "" : "",
+    awayName: m ? m.away?.short || m.away?.name || "" : "",
     homeRows,
     awayRows,
     rows: Math.max(homeRows.length, awayRows.length),
@@ -439,6 +524,204 @@ function layoutSidebar(ctx, data, W, H) {
   };
 }
 
+function trackedWidth(ctx, text, tracking, font) {
+  if (!text) return 0;
+  const chars = [...text];
+  ctx.save();
+  ctx.font = font;
+  let total = 0;
+  for (const ch of chars) total += ctx.measureText(ch).width;
+  ctx.restore();
+  return total + tracking * Math.max(0, chars.length - 1);
+}
+
+// Two-line status text for the Full Time design: "FULL" / "TIME", "KICK OFF" / "20:00".
+function splitLabel(text) {
+  const t = String(text || "").trim();
+  if (!t) return [""];
+  if (t.includes(" · ")) {
+    const parts = t.split(" · ").map((x) => x.trim()).filter(Boolean);
+    if (parts.length >= 2) return parts.slice(0, 2);
+  }
+  const words = t.split(/\s+/).filter(Boolean);
+  if (words.length <= 2) return words;
+  let cut = 1;
+  let best = Infinity;
+  for (let i = 1; i < words.length; i++) {
+    const diff = Math.abs(words.slice(0, i).join(" ").length - words.slice(i).join(" ").length);
+    if (diff < best) {
+      best = diff;
+      cut = i;
+    }
+  }
+  return [words.slice(0, cut).join(" "), words.slice(cut).join(" ")];
+}
+
+function fitLines(ctx, lines, start, min, maxW, tracking) {
+  let size = start;
+  const measure = (s) => {
+    const font = `700 ${s}px ${FONT}`;
+    return { font, width: Math.max(...lines.map((ln) => trackedWidth(ctx, ln, tracking, font))) };
+  };
+  let m = measure(size);
+  while (size > min && m.width > maxW) {
+    size -= 2;
+    m = measure(size);
+  }
+  return { size, width: m.width, font: m.font };
+}
+
+function fitPair(ctx, a, b, start, maxW, min) {
+  let size = start;
+  const fits = (s) => {
+    ctx.font = `${SCORE_WEIGHT} ${s}px ${FONT}`;
+    return ctx.measureText(a).width <= maxW && ctx.measureText(b).width <= maxW;
+  };
+  while (size > min && !fits(size)) size -= 4;
+  ctx.font = `${SCORE_WEIGHT} ${size}px ${FONT}`;
+  return { size, a: ctx.measureText(a).width, b: ctx.measureText(b).width };
+}
+
+function layoutFullTime(ctx, data, W, H) {
+  const geo = FRAME_GEO(W);
+  // Status text, stacked in two lines between the score numbers.
+  const lines = splitLabel(data.label);
+  const lf = fitLines(ctx, lines, FULLTIME.labelStart, FULLTIME.labelMin, FULLTIME.labelMaxW, FULLTIME.labelTracking);
+  const lineH = Math.round(lf.size * 1.45);
+  const labelCy = data.hasScore ? FULLTIME.labelCy : FULLTIME.labelCyVs;
+  const baseline = Math.round(labelCy + lf.size * 0.36 - ((lines.length - 1) * lineH) / 2);
+  const label = {
+    text: data.label,
+    lines,
+    cx: W / 2,
+    baseline,
+    lineH,
+    tracking: FULLTIME.labelTracking,
+    font: lf.font,
+    fill: "rgba(255,255,255,0.97)",
+  };
+
+  // The wave rises when goal scorers or the pre-match status text need room,
+  // so every row stays on the purple sheet. The slope covers half the card
+  // width, so the centre of the edge is half a slope below its left end.
+  const rowsH = data.rows
+    ? scorerMetrics(ctx, data.homeRows, data.awayRows, data.rows, geo, FULLTIME.scorersMaxH).lh * data.rows
+    : 0;
+  const scorersTop = FULLTIME.scorersBottom - rowsH;
+  const labelTop = baseline - lf.size * 0.74;
+  const vsWaveLeft = Math.round(labelTop + FULLTIME.waveSlope / 2 - 16);
+  const topLeft = data.rows
+    ? Math.min(FULLTIME.wave.left, scorersTop - 14)
+    : data.hasScore
+      ? FULLTIME.wave.left
+      : Math.min(FULLTIME.wave.left, vsWaveLeft);
+  const topRight = topLeft - FULLTIME.waveSlope;
+
+  let score;
+  if (data.hasScore) {
+    const maxNumW = Math.max(72, Math.min(190, (FULLTIME.numSpan - lf.width - 2 * FULLTIME.scoreGap) / 2));
+    const pf = fitPair(ctx, data.homeNum, data.awayNum, FULLTIME.numStart, maxNumW, FULLTIME.numMin);
+    const homeCx = W / 2 - lf.width / 2 - FULLTIME.scoreGap - pf.a / 2;
+    const awayCx = W / 2 + lf.width / 2 + FULLTIME.scoreGap + pf.b / 2;
+    score = {
+      kind: "split",
+      home: { str: data.homeNum, cx: homeCx, baseline: FULLTIME.scoreBase, size: pf.size },
+      away: { str: data.awayNum, cx: awayCx, baseline: FULLTIME.scoreBase, size: pf.size },
+      dash: null,
+      vs: null,
+      item: {
+        cx: W / 2,
+        cy: FULLTIME.scoreBase - pf.size * 0.36,
+        w: pf.a + lf.width + pf.b + 2 * FULLTIME.scoreGap,
+        h: pf.size * 0.72,
+      },
+    };
+  } else {
+    const vf = fitScore(ctx, "VS", FULLTIME.vsStart, FULLTIME.vsMaxW, FULLTIME.vsMin);
+    score = {
+      kind: "split",
+      home: null,
+      away: null,
+      dash: null,
+      vs: { str: "VS", cx: W / 2, baseline: FULLTIME.vsBase, size: vf.size },
+      item: { cx: W / 2, cy: FULLTIME.vsBase - vf.size * 0.36, w: vf.width, h: vf.size * 0.72 },
+    };
+  }
+
+  // Team names in one row at the bottom, with the league logo on the left.
+  const homeName = String(data.homeName || "").trim().toUpperCase();
+  const awayName = String(data.awayName || "").trim().toUpperCase();
+  let teams = null;
+  let league = null;
+  if (homeName && awayName) {
+    // Size the league logo by its visible shape, so wide and square logos both
+    // look right. The logo hangs a little below the team name line.
+    const crop = data.logoImg ? leagueLogoCrop(data.logoImg) : null;
+    const logoW = crop ? crop.sw * Math.min(FULLTIME.logoW / crop.sw, FULLTIME.logoH / crop.sh) : 0;
+    const logoSlot = crop ? logoW + FULLTIME.logoGap : 0;
+    const measure = (s) => {
+      const font = `700 ${s}px ${FONT}`;
+      const hw = trackedWidth(ctx, homeName, FULLTIME.rowTracking, font);
+      const aw = trackedWidth(ctx, awayName, FULLTIME.rowTracking, font);
+      return { font, hw, aw, total: logoSlot + hw + FULLTIME.rowGap + aw };
+    };
+    let size = FULLTIME.rowSize;
+    let m = measure(size);
+    while (size > FULLTIME.rowMin && m.total > FULLTIME.rowMaxW) {
+      size -= 1;
+      m = measure(size);
+    }
+    const start = (W - m.total) / 2;
+    teams = {
+      baseline: FULLTIME.rowBase,
+      font: m.font,
+      tracking: FULLTIME.rowTracking,
+      fill: "rgba(255,255,255,0.97)",
+      home: { text: homeName, x: start + logoSlot + m.hw / 2 },
+      away: { text: awayName, x: start + logoSlot + m.hw + FULLTIME.rowGap + m.aw / 2 },
+    };
+    if (crop) {
+      league = {
+        cx: start + logoW / 2,
+        cy: FULLTIME.logoCy,
+        maxW: logoW,
+        maxH: FULLTIME.logoH,
+        crop,
+      };
+    }
+  }
+
+  return {
+    format: "fulltime",
+    panel: null,
+    wave: { topLeft, topRight },
+    label,
+    league,
+    score,
+    badge: {
+      box: FULLTIME.crestBox,
+      home: { cx: FULLTIME.homeCx, cy: FULLTIME.crestCy },
+      away: { cx: FULLTIME.awayCx, cy: FULLTIME.crestCy },
+      tiles: {
+        w: FULLTIME.tileW,
+        h: FULLTIME.tileH,
+        r: FULLTIME.tileR,
+        home: "rgba(24, 20, 38, 0.62)",
+        away: "rgba(82, 70, 166, 0.56)",
+      },
+    },
+    scorers: makeScorers(ctx, data, {
+      top: scorersTop,
+      geo,
+      maxH: FULLTIME.scorersMaxH,
+      itemCx: W / 2,
+      itemW: W - 280,
+    }),
+    teams,
+    watermark: { x: 56, y: 66 },
+  };
+}
+
 export function computeCardLayout({ ctx, state, W, H, label }) {
   const data = cardData(state, label);
   switch (activeFormat(state)) {
@@ -450,6 +733,8 @@ export function computeCardLayout({ ctx, state, W, H, label }) {
       return layoutFloat(ctx, data, W, H);
     case "sidebar":
       return layoutSidebar(ctx, data, W, H);
+    case "fulltime":
+      return layoutFullTime(ctx, data, W, H);
     default:
       return layoutClassic(ctx, data, W, H);
   }
