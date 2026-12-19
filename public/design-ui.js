@@ -1,4 +1,4 @@
-/* Card design picker: Classic is free, the five extra designs need Premium. */
+/* Card design picker: Classic is free, the Full Time design needs Premium. */
 import { FORMATS } from "./formats.js";
 import { openPremium } from "./auth-ui.js";
 import { iconSvg } from "./icons.js";
