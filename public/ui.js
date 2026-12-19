@@ -1,5 +1,6 @@
 import { canvas, els, state, FONTS_READY, loadImageSafe, fmtDateTime, shortDate, crestAltDiffers,
   W, H, getLayoutItems, setAfterRender, render, renderTo } from "./app.js";
+import { isFormatId } from "./formats.js";
 import { initAuth } from "./auth-ui.js";
 import { initLayoutEditor } from "./layout-ui.js";
 import { initDesignPicker } from "./design-ui.js";
@@ -482,10 +483,20 @@ async function restoreRecord(rec) {
     };
     state.showScorers =
       Boolean(rec.showScorers) && (state.scorers.home.length > 0 || state.scorers.away.length > 0);
-    state.format = typeof rec.format === "string" ? rec.format : "classic";
-    state.layout = rec.layout && typeof rec.layout === "object" ? clone(rec.layout) : {};
-    state.designLayouts =
-      rec.designLayouts && typeof rec.designLayouts === "object" ? clone(rec.designLayouts) : {};
+    // Old saves may name a design that no longer exists. Use Classic for those
+    // and drop layouts that belong to the removed design.
+    const removedDesign = typeof rec.format === "string" && rec.format !== "" && !isFormatId(rec.format);
+    state.format = isFormatId(rec.format) ? rec.format : "classic";
+    state.layout =
+      !removedDesign && rec.layout && typeof rec.layout === "object" ? clone(rec.layout) : {};
+    state.designLayouts = {};
+    if (rec.designLayouts && typeof rec.designLayouts === "object") {
+      for (const [id, saved] of Object.entries(rec.designLayouts)) {
+        if (isFormatId(id) && saved && typeof saved === "object") {
+          state.designLayouts[id] = clone(saved);
+        }
+      }
+    }
     state.logos = { home: null, away: null };
     state.logosAlt = { home: null, away: null };
     state.leagueLogo = null;
