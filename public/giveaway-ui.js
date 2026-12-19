@@ -72,7 +72,7 @@ function render() {
 
     const head = el("div", "gv-head");
     head.append(el("h3", "gv-title", g.title || "FSRM giveaway"));
-    const badgeText = g.status === "open" ? "Open" : g.status === "closed" ? "Winners soon" : "Winners";
+    const badgeText = g.status === "open" ? "Open" : g.status === "closed" ? "Closed" : "Winners";
     head.append(el("span", "gv-badge gv-badge-" + g.status, badgeText));
     main.append(head);
 
@@ -114,14 +114,12 @@ function render() {
         el(
           "p",
           "gv-note",
-          me.entered ? "You are in. Winners are drawn soon." : "Entries are closed. Winners are drawn soon."
+          me.entered ? "You are in. Winners are drawn shortly." : "Entries are closed."
         )
       );
     } else if (g.status === "drawn" && me.won) {
       const until = me.until ? ` until ${dateText(me.until)}` : " with no end date";
       side.append(el("p", "gv-won", `You won! Premium is active${until}.`));
-    } else if (g.status === "drawn" && me.entered) {
-      side.append(el("p", "gv-note", "This giveaway has ended. Better luck next time."));
     }
     if (side.childNodes.length) card.append(side);
     listEl.append(card);

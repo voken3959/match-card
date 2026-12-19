@@ -245,6 +245,24 @@ export async function addEntry(gid, email) {
   return at;
 }
 
+// Remove one entry (used when a draw or cancel runs at the same moment as an entry).
+export async function removeEntry(gid, email) {
+  if (storeKind() === "none") throw new Error("giveaway storage is not set up");
+  if (storeKind() === "file") {
+    const doc = await readLocal();
+    const key = b64url(email);
+    if (doc.entries[gid] && typeof doc.entries[gid] === "object" && Object.prototype.hasOwnProperty.call(doc.entries[gid], key)) {
+      delete doc.entries[gid][key];
+      await writeLocal(doc);
+    }
+    return;
+  }
+  const target = entryPath(gid, email);
+  const blobs = await listBlobPrefix(target);
+  const hit = blobs.find((b) => b && b.pathname === target && b.url);
+  if (hit) await deleteBlobs([hit.url]);
+}
+
 export async function clearEntries(gid) {
   if (storeKind() === "none") throw new Error("giveaway storage is not set up");
   if (storeKind() === "file") {

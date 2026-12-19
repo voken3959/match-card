@@ -8,6 +8,7 @@ import {
   writeIndex,
   listEntries,
   addEntry,
+  removeEntry,
   clearEntries,
   storeKind,
   storeReady,
@@ -18,6 +19,8 @@ const MAX_ENTRIES = 2000;
 const INDEX_TTL_MS = 60_000;
 const ENTRY_TTL_MS = 30_000;
 const KEEP_DRAWN_MS = 365 * DAY_MS;
+const SHOW_DRAWN_MS = 30 * DAY_MS;
+const AUTO_RETRY_MS = 5 * 60_000;
 const EMAIL_RX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function env(name) {
@@ -115,20 +118,6 @@ function maskEmail(email) {
   const domain = clean.slice(at + 1);
   const show = local.slice(0, Math.min(2, Math.max(1, local.length - 1)));
   return `${show}***@${domain}`;
-}
-
-function prizeText(days) {
-  if (days == null) return "unlimited Premium";
-  const n = Number(days);
-  if (n === 1) return "1 day of Premium";
-  if (n === 7) return "1 week of Premium";
-  if (n === 14) return "2 weeks of Premium";
-  if (n === 21) return "3 weeks of Premium";
-  if (n === 30) return "1 month of Premium";
-  if (n === 60) return "2 months of Premium";
-  if (n === 90) return "3 months of Premium";
-  if (n === 365) return "1 year of Premium";
-  return `${n} days of Premium`;
 }
 
 function dateLong(ms) {
@@ -238,6 +227,117 @@ function winnerHtml({ title, until, url }) {
 </body></html>`;
 }
 
+/* ------------------------------------------------------------------ */
+/* Draw                                                                */
+/* ------------------------------------------------------------------ */
+// Draws and index writes run one at a time in this process, so a draw, a cancel,
+// a new giveaway and a late entry cannot overwrite each other.
+let drawQueue = Promise.resolve();
+
+function withDrawLock(fn) {
+  const run = drawQueue.then(fn, fn);
+  drawQueue = run.catch(() => {});
+  return run;
+}
+
+// Giveaways past their end time that had no entries when checked. They stay closed
+// and are not checked again for a few minutes, which keeps Blob reads low.
+const autoTried = (globalThis.__fsrmGiveawayAutoTried ||= new Map());
+
+function autoTriedRecently(g, now) {
+  const t = autoTried.get(g.id);
+  return typeof t === "number" && now - t < AUTO_RETRY_MS;
+}
+
+// Picks winners at random (Fisher-Yates with crypto.randomInt) and marks the giveaway drawn.
+function pickWinners(g, entries, drawnAt) {
+  const pool = entries.slice();
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = crypto.randomInt(0, i + 1);
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  const pickCount = Math.min(Number(g.winnersCount) || 1, pool.length);
+  g.status = "drawn";
+  g.drawnAt = drawnAt;
+  g.winners = pool.slice(0, pickCount).map((e) => ({
+    email: cleanEmail(e.email),
+    until: g.prizeDays == null ? null : drawnAt + Number(g.prizeDays) * DAY_MS,
+  }));
+  return g.winners;
+}
+
+async function sendWinnerEmails(g, url) {
+  let emailed = 0;
+  let mailFailed = 0;
+  const mailOn = emailConfigured();
+  if (mailOn) {
+    for (const w of g.winners) {
+      try {
+        await sendMail({
+          to: w.email,
+          subject: "You won FSRM Premium!",
+          text: winnerText({ title: g.title, until: w.until, email: w.email, url }),
+          html: winnerHtml({ title: g.title, until: w.until, url }),
+        });
+        emailed++;
+      } catch (e) {
+        mailFailed++;
+        console.error("winner email failed:", e?.message || e);
+      }
+    }
+  } else {
+    mailFailed = g.winners.length;
+  }
+  return { emailed, mailFailed, mailConfigured: mailOn };
+}
+
+// Draws every open giveaway whose end time has passed. Runs when the public list is
+// loaded, so a giveaway ends on time without the owner.
+async function autoDrawDue(url) {
+  const drawn = await withDrawLock(async () => {
+    const idx = await getIndex(true);
+    const now = Date.now();
+    const done = [];
+    for (const g of idx.giveaways || []) {
+      if (!g || g.status !== "open" || Number(g.closesAt) > now) continue;
+      if (autoTriedRecently(g, now)) continue;
+      let entries;
+      try {
+        entries = await getEntries(g.id, true);
+      } catch (e) {
+        console.error("giveaway auto draw entries failed:", e?.message || e);
+        continue;
+      }
+      if (!entries.length) {
+        if (autoTried.size > 500) autoTried.clear();
+        autoTried.set(g.id, now);
+        continue;
+      }
+      pickWinners(g, entries, now);
+      done.push(g);
+    }
+    if (!done.length) return [];
+    await writeIndex(idx);
+    invalidateGiveawayCache();
+    for (const g of done) {
+      try {
+        await clearEntries(g.id);
+      } catch (e) {
+        console.error("giveaway entry cleanup failed:", e?.message || e);
+      }
+    }
+    return done;
+  });
+  for (const g of drawn) {
+    try {
+      await sendWinnerEmails(g, url);
+    } catch (e) {
+      console.error("giveaway auto draw email failed:", e?.message || e);
+    }
+  }
+  return drawn.length;
+}
+
 function publicGiveaway(g, entryList, me) {
   const now = Date.now();
   const closedByTime = !(Number(g.closesAt) > now);
@@ -310,12 +410,32 @@ export function mountGiveaway(app, sessionEmail) {
       console.error("giveaway list failed:", e?.message || e);
       return res.status(502).json({ configured: true, error: "Could not load giveaways.", giveaways: [] });
     }
+    // The end time draws the winners on its own: when an open giveaway in the cached
+    // list is past its end time, look at the store and draw it now.
+    const t0 = Date.now();
+    const due = (idx.giveaways || []).some(
+      (g) => g && g.status === "open" && !(Number(g.closesAt) > t0) && !autoTriedRecently(g, t0)
+    );
+    if (due) {
+      try {
+        await autoDrawDue(siteUrl(req));
+      } catch (e) {
+        console.error("giveaway auto draw failed:", e?.message || e);
+      }
+      try {
+        idx = await getIndex(true);
+      } catch (e) {
+        console.error("giveaway list failed:", e?.message || e);
+        return res.status(502).json({ configured: true, error: "Could not load giveaways.", giveaways: [] });
+      }
+    }
+    const now = Date.now();
     const list = (Array.isArray(idx.giveaways) ? idx.giveaways : [])
       .filter((g) => g && g.status !== "canceled")
       .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
     const openOnes = list.filter((g) => g.status === "open");
     const drawn = list
-      .filter((g) => g.status === "drawn")
+      .filter((g) => g.status === "drawn" && Number(g.drawnAt || 0) > now - SHOW_DRAWN_MS)
       .sort((a, b) => Number(b.drawnAt || 0) - Number(a.drawnAt || 0))
       .slice(0, 1);
     const email = cleanEmail(sessionEmail(req));
@@ -365,6 +485,25 @@ export function mountGiveaway(app, sessionEmail) {
       if (!already) {
         await addEntry(id, email);
         cache.entries.set(id, { exp: Date.now() + ENTRY_TTL_MS, val: entries.concat([{ email, at: Date.now() }]) });
+        // If a draw or cancel ran at the same moment, take the late entry back out.
+        let latest = null;
+        try {
+          latest = await readIndex();
+        } catch (e) {
+          console.error("giveaway enter recheck failed:", e?.message || e);
+        }
+        if (latest) {
+          const cur = (Array.isArray(latest.giveaways) ? latest.giveaways : []).find((x) => x && x.id === id);
+          if (!cur || cur.status !== "open") {
+            invalidateGiveawayCache();
+            try {
+              await removeEntry(id, email);
+            } catch (e) {
+              console.error("giveaway late entry cleanup failed:", e?.message || e);
+            }
+            return res.status(409).json({ error: "This giveaway has ended." });
+          }
+        }
       }
       res.json({ ok: true, already, entryCount: already ? entries.length : entries.length + 1 });
     } catch (e) {
@@ -381,8 +520,11 @@ export function mountGiveaway(app, sessionEmail) {
       });
     }
     try {
-      const idx = await getIndex(true);
-      if (pruneGiveaways(idx)) await writeIndex(idx);
+      const idx = await withDrawLock(async () => {
+        const cur = await getIndex(true);
+        if (pruneGiveaways(cur)) await writeIndex(cur);
+        return cur;
+      });
       const list = (Array.isArray(idx.giveaways) ? idx.giveaways : [])
         .slice()
         .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
@@ -428,20 +570,23 @@ export function mountGiveaway(app, sessionEmail) {
       return res.status(400).json({ error: "Choose an end date between 1 minute and 1 year from now." });
     }
     try {
-      const idx = await getIndex(true);
-      const g = {
-        id: "gv_" + crypto.randomBytes(4).toString("hex"),
-        title,
-        prizeDays: prize.value,
-        winnersCount,
-        closesAt,
-        createdAt: now,
-        status: "open",
-      };
-      idx.giveaways = Array.isArray(idx.giveaways) ? idx.giveaways : [];
-      idx.giveaways.push(g);
-      await writeIndex(idx);
-      invalidateGiveawayCache();
+      const g = await withDrawLock(async () => {
+        const idx = await getIndex(true);
+        const item = {
+          id: "gv_" + crypto.randomBytes(4).toString("hex"),
+          title,
+          prizeDays: prize.value,
+          winnersCount,
+          closesAt,
+          createdAt: now,
+          status: "open",
+        };
+        idx.giveaways = Array.isArray(idx.giveaways) ? idx.giveaways : [];
+        idx.giveaways.push(item);
+        await writeIndex(idx);
+        invalidateGiveawayCache();
+        return item;
+      });
       res.json({ ok: true, giveaway: { ...g, entries: [] } });
     } catch (e) {
       console.error("giveaway create failed:", e?.message || e);
@@ -461,66 +606,32 @@ export function mountGiveaway(app, sessionEmail) {
       return res.status(404).json({ error: "That giveaway does not exist." });
     }
     try {
-      const idx = await getIndex(true);
-      const g = (Array.isArray(idx.giveaways) ? idx.giveaways : []).find((x) => x && x.id === id);
-      if (!g) return res.status(404).json({ error: "That giveaway does not exist." });
-      if (g.status === "drawn") return res.status(409).json({ error: "Winners were already drawn." });
-      if (g.status === "canceled") return res.status(409).json({ error: "This giveaway was cancelled." });
-      const entries = await getEntries(id, true);
-      if (!entries.length) {
-        return res.status(409).json({ error: "This giveaway has no entries, so there is nobody to draw." });
-      }
-      const pool = entries.slice();
-      for (let i = pool.length - 1; i > 0; i--) {
-        const j = crypto.randomInt(0, i + 1);
-        [pool[i], pool[j]] = [pool[j], pool[i]];
-      }
-      const pickCount = Math.min(Number(g.winnersCount) || 1, pool.length);
-      const drawnAt = Date.now();
-      const winners = pool.slice(0, pickCount).map((e) => ({
-        email: cleanEmail(e.email),
-        until: g.prizeDays == null ? null : drawnAt + Number(g.prizeDays) * DAY_MS,
-      }));
-      g.status = "drawn";
-      g.drawnAt = drawnAt;
-      g.winners = winners;
-      await writeIndex(idx);
-      try {
-        await clearEntries(id);
-      } catch (e) {
-        console.error("giveaway entry cleanup failed:", e?.message || e);
-      }
-      invalidateGiveawayCache();
-
-      let emailed = 0;
-      let mailFailed = 0;
-      const mailOn = emailConfigured();
-      if (mailOn) {
-        const url = siteUrl(req);
-        for (const w of winners) {
-          try {
-            await sendMail({
-              to: w.email,
-              subject: "You won FSRM Premium!",
-              text: winnerText({ title: g.title, until: w.until, email: w.email, url }),
-              html: winnerHtml({ title: g.title, until: w.until, url }),
-            });
-            emailed++;
-          } catch (e) {
-            mailFailed++;
-            console.error("winner email failed:", e?.message || e);
-          }
+      const result = await withDrawLock(async () => {
+        const idx = await getIndex(true);
+        const g = (Array.isArray(idx.giveaways) ? idx.giveaways : []).find((x) => x && x.id === id);
+        if (!g) return { status: 404, error: "That giveaway does not exist." };
+        if (g.status === "drawn") return { status: 409, error: "Winners were already drawn." };
+        if (g.status === "canceled") return { status: 409, error: "This giveaway was cancelled." };
+        const entries = await getEntries(id, true);
+        if (!entries.length) {
+          return { status: 409, error: "This giveaway has no entries, so there is nobody to draw." };
         }
-      } else {
-        mailFailed = winners.length;
-      }
-
+        pickWinners(g, entries, Date.now());
+        await writeIndex(idx);
+        try {
+          await clearEntries(id);
+        } catch (e) {
+          console.error("giveaway entry cleanup failed:", e?.message || e);
+        }
+        invalidateGiveawayCache();
+        return { giveaway: g };
+      });
+      if (result.error) return res.status(result.status).json({ error: result.error });
+      const mail = await sendWinnerEmails(result.giveaway, siteUrl(req));
       res.json({
         ok: true,
-        giveaway: { ...g, entries: [] },
-        emailed,
-        mailFailed,
-        mailConfigured: mailOn,
+        giveaway: { ...result.giveaway, entries: [] },
+        ...mail,
       });
     } catch (e) {
       console.error("giveaway draw failed:", e?.message || e);
@@ -540,22 +651,26 @@ export function mountGiveaway(app, sessionEmail) {
       return res.status(404).json({ error: "That giveaway does not exist." });
     }
     try {
-      const idx = await getIndex(true);
-      const g = (Array.isArray(idx.giveaways) ? idx.giveaways : []).find((x) => x && x.id === id);
-      if (!g) return res.status(404).json({ error: "That giveaway does not exist." });
-      if (g.status === "drawn") {
-        return res.status(409).json({ error: "Winners are already drawn, so this giveaway cannot be cancelled." });
-      }
-      if (g.status !== "canceled") {
-        g.status = "canceled";
-        await writeIndex(idx);
-        try {
-          await clearEntries(id);
-        } catch (e) {
-          console.error("giveaway entry cleanup failed:", e?.message || e);
+      const result = await withDrawLock(async () => {
+        const idx = await getIndex(true);
+        const g = (Array.isArray(idx.giveaways) ? idx.giveaways : []).find((x) => x && x.id === id);
+        if (!g) return { status: 404, error: "That giveaway does not exist." };
+        if (g.status === "drawn") {
+          return { status: 409, error: "Winners are already drawn, so this giveaway cannot be cancelled." };
         }
-        invalidateGiveawayCache();
-      }
+        if (g.status !== "canceled") {
+          g.status = "canceled";
+          await writeIndex(idx);
+          try {
+            await clearEntries(id);
+          } catch (e) {
+            console.error("giveaway entry cleanup failed:", e?.message || e);
+          }
+          invalidateGiveawayCache();
+        }
+        return { ok: true };
+      });
+      if (result.error) return res.status(result.status).json({ error: result.error });
       res.json({ ok: true });
     } catch (e) {
       console.error("giveaway cancel failed:", e?.message || e);
