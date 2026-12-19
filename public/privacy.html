@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0f1411">
+  <title>Privacy notice | FSRM</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/legal.css">
+</head>
+<body>
+  <header class="legal-top">
+    <a href="/"><svg class="ico ico-arrowLeft" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M19 12H5"/><path d="M11 6l-6 6 6 6"/></svg>Back to FSRM</a>
+  </header>
+  <main class="legal-page">
+    <article class="legal-card">
+      <p class="legal-eyebrow">FSRM · Football Score Result Maker</p>
+      <h1>Privacy notice</h1>
+      <p class="legal-updated">Last updated: 19 December 2026</p>
+
+      <h2>1. Who we are</h2>
+      <p>FSRM ("FSRM", "we", "us") is an independent service that turns a football match into a share-ready score card. This notice explains what personal data we collect when you use the FSRM website and service (the "Service"), why we collect it, and what rights you have.</p>
+      <p>For data protection purposes, FSRM is the controller of the personal data described here. You can contact us about anything in this notice at <a href="mailto:jurbergsdeivids@gmail.com">jurbergsdeivids@gmail.com</a>.</p>
+
+      <h2>2. What we collect</h2>
+      <ul>
+        <li><strong>Account email address.</strong> We use your email to sign you in and to send you your login code. If you pay for Premium, we also use it to link your subscription to your account.</li>
+        <li><strong>Login code and sign-in cookies.</strong> When you ask for a code, we store a temporary code cookie in your browser so we can check the code you type. We do not keep your code in a database. When you sign in, we set a session cookie that keeps you signed in for 30 days.</li>
+        <li><strong>Payment and subscription data.</strong> Payments are handled by Stripe. We do not see or store your card details. We receive your email address, the subscription identifier, the subscription status, the renewal date and the amount and currency you paid, so we can give you Premium and show your plan on the site.</li>
+        <li><strong>Match requests and server logs.</strong> When you look up a match, our server receives the text you typed and sends it to ESPN's public sports data service. Like most websites, our hosting and server keep short technical logs, such as your IP address, browser type, the time of a request and any errors, to keep the Service secure and to rate-limit abuse.</li>
+        <li><strong>Photos and card history.</strong> Photos you add stay in your browser. They are not uploaded to our server. Your last 10 designs are saved in your browser's IndexedDB storage on your own device, and your daily download count is saved in your browser's localStorage. We cannot see them.</li>
+        <li><strong>Emails we send.</strong> We send login codes. If you are a Premium subscriber who has not cancelled, we also send a renewal reminder 2 days and 1 day before your renewal, and a confirmation email when you cancel. Emails are currently delivered through Google's Gmail SMTP service using a Google account with an app password; Google processes the email address and message content on our behalf.</li>
+      </ul>
+      <p>We do not use analytics, advertising or tracking cookies, and we do not sell your personal data.</p>
+
+      <h2>3. Cookies and browser storage</h2>
+      <p>We only use cookies that are strictly necessary to run the Service. They are set by our site, marked HttpOnly and SameSite=Lax, and marked Secure on the live HTTPS site.</p>
+      <div class="legal-table-wrap">
+        <table class="legal-table">
+          <thead>
+            <tr><th>Name</th><th>How long</th><th>What it does</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>mc_session</code></td><td>30 days</td><td>Keeps you signed in to your account.</td></tr>
+            <tr><td><code>mc_otp</code></td><td>10 minutes</td><td>Checks that the code you type matches the code we emailed you. Cleared after use or when it expires.</td></tr>
+            <tr><td><code>mc_try</code></td><td>10 minutes</td><td>Counts wrong code attempts so the form can be protected from guessing.</td></tr>
+            <tr><td><code>mc_cool</code></td><td>45 seconds</td><td>Stops repeated requests for new code emails.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>In your browser's local storage we keep one entry, <code>fsrm_daily_v2</code>, which holds today's date and the games you downloaded today, so the free daily limit works. In IndexedDB we keep <code>fsrm_history_v1</code>, which holds your last 10 designs, including any photo you added for each one. Both are stored only on your device. You can delete them at any time by clearing site data for the Service in your browser settings.</p>
+      <p>When you pay for Premium, Stripe's hosted checkout page sets its own cookies on Stripe's domain to process the payment and prevent fraud. Those cookies are governed by Stripe's privacy notice at stripe.com/privacy.</p>
+
+      <h2>4. How we use your data and our legal bases</h2>
+      <ul>
+        <li><strong>To provide the Service</strong> (create your account, sign you in, make cards, keep your history in your browser): performance of our contract with you.</li>
+        <li><strong>To process Premium subscriptions and payments</strong> (through Stripe) and to send renewal reminders: performance of our contract with you.</li>
+        <li><strong>To send login code emails</strong>: performance of our contract with you.</li>
+        <li><strong>To keep the Service safe and reliable</strong> (security headers, error logs, rate limits against abuse): our legitimate interest in running a secure service.</li>
+        <li><strong>To meet legal obligations</strong> (for example tax and accounting records, or responding to lawful requests): compliance with the law.</li>
+      </ul>
+      <p>We do not send marketing emails, and we do not make automated decisions about you or build profiles of you.</p>
+
+      <h2>5. Who we share it with</h2>
+      <p>We only share personal data with the providers that help us run the Service, and only as needed:</p>
+      <ul>
+        <li><strong>Stripe</strong> processes payments and manages subscriptions. Stripe is an independent controller for some payment data and a processor for the rest. See Stripe's own privacy notice at stripe.com/privacy.</li>
+        <li><strong>Google (Gmail)</strong> currently provides our SMTP email service. Gmail delivers login codes, renewal reminders and cancellation confirmations, and processes email addresses and message contents on our behalf.</li>
+        <li><strong>Vercel</strong> hosts the Service and keeps standard web request logs on our behalf.</li>
+        <li><strong>ESPN</strong> is a public sports data source. Our server requests match, scorer and logo data from ESPN using the fixture text, not your email or other account details.</li>
+        <li><strong>Professional advisers and authorities</strong> where necessary to meet the law or protect legal rights.</li>
+      </ul>
+
+      <h2>6. International transfers</h2>
+      <p>Our providers may store or process data outside the UK or the European Economic Area, mainly in the United States. Where this happens, we rely on the safeguards provided by those providers, such as EU Standard Contractual Clauses, the UK International Data Transfer Addendum, or the EU-US / UK-US Data Privacy Framework where the provider is certified.</p>
+
+      <h2>7. How long we keep it</h2>
+      <ul>
+        <li><strong>Session cookie:</strong> up to 30 days, or until you sign out or clear your browser.</li>
+        <li><strong>Login cookies:</strong> up to 10 minutes (mc_cool: 45 seconds).</li>
+        <li><strong>Daily count and card history:</strong> only in your browser, until you delete that site data. History keeps the last 10 designs and deletes the oldest after that.</li>
+        <li><strong>Server logs:</strong> kept for a short period (normally no more than 30 days), unless needed longer to investigate abuse or a security incident.</li>
+        <li><strong>Account email and subscription records:</strong> kept while you use the Service and, where needed for tax, accounting or consumer law, for up to 6 years after your last subscription ends.</li>
+        <li><strong>Emails sent to you:</strong> our email provider delivers them and keeps delivery logs for a short period.</li>
+      </ul>
+
+      <h2>8. Your rights</h2>
+      <p>Depending on where you live, you may have the right to:</p>
+      <ul>
+        <li>ask for a copy of the personal data we hold about you and how we use it;</li>
+        <li>ask us to correct data that is wrong;</li>
+        <li>ask us to delete your data;</li>
+        <li>ask us to restrict or object to certain processing;</li>
+        <li>ask for your data in a portable format;</li>
+        <li>withdraw any consent you gave, at any time (withdrawing consent does not affect lawful use before that).</li>
+      </ul>
+      <p>To use any of these rights, email <a href="mailto:jurbergsdeivids@gmail.com">jurbergsdeivids@gmail.com</a>. We will reply within one month. We may need to confirm your email address before we act on a request.</p>
+      <p>You also have the right to complain to your data protection authority. In the UK this is the Information Commissioner's Office (ICO) at <a href="https://ico.org.uk" rel="noopener">ico.org.uk</a> or on 0303 123 1113. If you live in the EEA, you can complain to your local data protection authority. We would appreciate the chance to deal with your concern first.</p>
+
+      <h2>9. Security</h2>
+      <p>We use HTTPS, HttpOnly cookies signed by the server, rate limits on login and match lookups, and security headers. Card payments are processed by Stripe and never touch our server. No method of transmission or storage is completely secure, so please keep your email account secure and tell us if you think someone else has used your account.</p>
+
+      <h2>10. Children</h2>
+      <p>The Service is not directed at children under 13 (in the UK) or under 16 (where local law in the EEA requires consent from a parent or guardian). We do not knowingly collect data from children below these ages. If you believe a child has given us their email, contact us and we will delete it.</p>
+
+      <h2>11. Changes to this notice</h2>
+      <p>We may update this notice from time to time. The date at the top shows when it last changed. If a change is significant, we will take reasonable steps to tell you, for example by notice on the site or by email to your account address.</p>
+
+      <h2>12. Contact</h2>
+      <p>Email <a href="mailto:jurbergsdeivids@gmail.com">jurbergsdeivids@gmail.com</a> for any privacy question or request. See also our <a href="/terms.html">Terms of Service and Terms of Sale</a> and <a href="/contact.html">Contact page</a>.</p>
+    </article>
+  </main>
+  <footer class="legal-links">
+    <a href="/">FSRM</a>
+    <a href="/terms.html">Terms of Service</a>
+    <a href="/terms.html#sale">Terms of Sale</a>
+    <a href="/privacy.html">Privacy notice</a>
+    <a href="/contact.html">Contact</a>
+    <span class="legal-copy">© 2026 FSRM</span>
+  </footer>
+</body>
+</html>

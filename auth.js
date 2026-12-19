@@ -1,10 +1,9 @@
 /* FSRM — email login: send a code through your own mailbox (SMTP), verify it, keep a signed-in cookie. */
 
 import crypto from "node:crypto";
-import net from "node:net";
-import tls from "node:tls";
 import express from "express";
 import { mountPremium } from "./premium.js";
+import { emailConfigured, sendMail } from "./mail.js";
 
 const CODE_TTL_MS = 10 * 60_000;
 const CODE_TTL_S = 600;
@@ -22,7 +21,6 @@ const SESSION_COOKIE = "mc_session";
 const EMAIL_RX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const NOT_READY = "Email login is not set up yet. Try again later.";
 const DEV_SECRET = "fsrm-local-dev-secret";
-const EHLO_NAME = "fsrm-app.vercel.app";
 
 const isProd = () => process.env.NODE_ENV === "production";
 
@@ -30,18 +28,8 @@ function env(name) {
   return String(process.env[name] || "").trim();
 }
 
-function smtp() {
-  const user = env("SMTP_USER");
-  const pass = env("SMTP_PASS");
-  const host = env("SMTP_HOST") || "smtp.gmail.com";
-  const port = Number(env("SMTP_PORT")) || 465;
-  const secure = env("SMTP_SECURE") ? env("SMTP_SECURE") === "true" : port === 465;
-  return { user, pass, host, port, secure, from: user, name: env("MAIL_FROM_NAME") || "FSRM" };
-}
-
 function emailReady() {
-  const c = smtp();
-  return Boolean(c.user && c.pass);
+  return emailConfigured();
 }
 
 // The login cookies are signed with AUTH_SECRET, or with the mail password when
@@ -62,170 +50,6 @@ function logNotReady() {
 }
 
 /* ------------------------------------------------------------------ */
-/* Small SMTP client (implicit TLS on 465, STARTTLS on 587)             */
-/* ------------------------------------------------------------------ */
-function smtpReader(socket) {
-  let buf = "";
-  let lines = [];
-  const queue = [];
-  const waiters = [];
-  let failure = null;
-
-  const fail = (err) => {
-    if (failure) return;
-    failure = err || new Error("SMTP connection closed");
-    while (waiters.length) waiters.shift().reject(failure);
-  };
-  const onData = (chunk) => {
-    buf += chunk.toString("utf8");
-    let i;
-    while ((i = buf.indexOf("\n")) >= 0) {
-      const line = buf.slice(0, i).replace(/\r$/, "");
-      buf = buf.slice(i + 1);
-      lines.push(line);
-      if (/^\d{3}(?: |$)/.test(line)) {
-        const reply = { code: Number(line.slice(0, 3)), text: lines.join(" ") };
-        lines = [];
-        const w = waiters.shift();
-        if (w) w.resolve(reply);
-        else queue.push(reply);
-      }
-    }
-  };
-  const onErr = (e) => fail(e);
-  const onClose = () => fail(new Error("SMTP connection closed"));
-  socket.on("data", onData);
-  socket.on("error", onErr);
-  socket.on("close", onClose);
-
-  return {
-    next() {
-      if (queue.length) return Promise.resolve(queue.shift());
-      if (failure) return Promise.reject(failure);
-      return new Promise((resolve, reject) => waiters.push({ resolve, reject }));
-    },
-    detach() {
-      socket.removeListener("data", onData);
-      socket.removeListener("error", onErr);
-      socket.removeListener("close", onClose);
-    },
-  };
-}
-
-function tlsName(host) {
-  // SNI must be a host name, not an IP address (RFC 6066).
-  return net.isIP(host) ? {} : { servername: host };
-}
-
-function openSocket(host, port, secure) {
-  return new Promise((resolve, reject) => {
-    const s = secure
-      ? tls.connect({ host, port, ...tlsName(host) }, () => resolve(s))
-      : net.connect({ host, port }, () => resolve(s));
-    s.once("error", reject);
-    s.setTimeout(15000, () => s.destroy(new Error("SMTP timeout")));
-  });
-}
-
-function encodeWord(s) {
-  return `=?UTF-8?B?${Buffer.from(String(s), "utf8").toString("base64")}?=`;
-}
-
-function wrapB64(s) {
-  return Buffer.from(String(s), "utf8")
-    .toString("base64")
-    .replace(/.{1,76}/g, "$&\r\n")
-    .replace(/\r\n$/, "");
-}
-
-async function smtpSend({ host, port, secure, user, pass, from, fromName, to, subject, text, html }) {
-  let socket = await openSocket(host, port, secure);
-  let reader = smtpReader(socket);
-
-  const expect = async (...codes) => {
-    const rep = await reader.next();
-    if (!codes.includes(rep.code)) throw new Error(`SMTP ${rep.code}: ${rep.text.slice(0, 180)}`);
-    return rep;
-  };
-  const say = (line) => socket.write(line + "\r\n");
-
-  try {
-    await expect(220);
-    say(`EHLO ${EHLO_NAME}`);
-    let rep = await expect(250);
-    if (!secure) {
-      if (!/STARTTLS/i.test(rep.text)) throw new Error("SMTP server does not offer STARTTLS");
-      say("STARTTLS");
-      await expect(220);
-      reader.detach();
-      const plain = socket;
-      socket = await new Promise((resolve, reject) => {
-        const t = tls.connect({ socket: plain, ...tlsName(host) }, () => resolve(t));
-        t.once("error", reject);
-      });
-      reader = smtpReader(socket);
-      say(`EHLO ${EHLO_NAME}`);
-      await expect(250);
-    }
-
-    say("AUTH LOGIN");
-    await expect(334);
-    say(Buffer.from(user, "utf8").toString("base64"));
-    await expect(334);
-    say(Buffer.from(pass, "utf8").toString("base64"));
-    await expect(235);
-
-    say(`MAIL FROM:<${from}>`);
-    await expect(250);
-    say(`RCPT TO:<${to}>`);
-    await expect(250, 251);
-    say("DATA");
-    await expect(354);
-
-    const domain = String(from).split("@")[1] || "localhost";
-    const boundary = "fsrm-" + crypto.randomBytes(12).toString("hex");
-    const headers = [
-      `From: ${fromName ? encodeWord(fromName) + " " : ""}<${from}>`,
-      `To: <${to}>`,
-      `Subject: ${encodeWord(subject)}`,
-      `Date: ${new Date().toUTCString()}`,
-      `Message-ID: <${crypto.randomBytes(12).toString("hex")}@${domain}>`,
-      "MIME-Version: 1.0",
-      `Content-Type: multipart/alternative; boundary="${boundary}"`,
-    ];
-    const body = [
-      `--${boundary}`,
-      'Content-Type: text/plain; charset="UTF-8"',
-      "Content-Transfer-Encoding: base64",
-      "",
-      wrapB64(text),
-      `--${boundary}`,
-      'Content-Type: text/html; charset="UTF-8"',
-      "Content-Transfer-Encoding: base64",
-      "",
-      wrapB64(html),
-      `--${boundary}--`,
-    ].join("\r\n");
-    const message = headers.join("\r\n") + "\r\n\r\n" + body;
-    const stuffed = message
-      .split("\r\n")
-      .map((l) => (l.startsWith(".") ? "." + l : l))
-      .join("\r\n");
-    socket.write(stuffed + "\r\n.\r\n");
-    await expect(250);
-    say("QUIT");
-    await reader.next().catch(() => {});
-  } finally {
-    try {
-      reader.detach();
-    } catch {}
-    try {
-      socket.end();
-    } catch {}
-  }
-}
-
-/* ------------------------------------------------------------------ */
 /* Code email                                                          */
 /* ------------------------------------------------------------------ */
 function codeHtml(code) {
@@ -236,30 +60,20 @@ function codeHtml(code) {
     <h1 style="margin:0 0 14px;font-size:22px">Your sign-in code</h1>
     <p style="margin:0 0 16px;font-size:15px;line-height:1.5">Type this code to sign in or create your account. It works for 10 minutes.</p>
     <div style="font-size:32px;font-weight:700;letter-spacing:4px;text-align:center;padding:14px 0;background:#eef7e2;border-radius:10px;color:#14201a">${spaced}</div>
+    <div style="margin:18px 0 0;padding:12px 14px;background:#fff4d6;border:1px solid #e6b862;border-radius:10px;font-size:14px;line-height:1.5;color:#4a3608"><strong>Check your spam or junk folder.</strong> This code often goes there. If you find it in spam, mark the email as &quot;Not spam&quot; so the next code reaches your inbox.</div>
     <p style="margin:16px 0 0;font-size:13px;line-height:1.5;color:#6b7a72">If you did not ask for this code, ignore this email. Nobody can sign in without the code.</p>
   </div>
 </body></html>`;
 }
 
 async function sendCodeEmail(email, code) {
-  const c = smtp();
-  if (!c.user || !c.pass) {
+  if (!emailReady()) {
     if (isProd()) throw new Error("email is not configured");
     console.log(`[auth] dev code for ${email}: ${code}`);
     return;
   }
-  const host = c.host.toLowerCase();
-  // Gmail shows app passwords in groups of four letters; the spaces are not part of it.
-  const pass = host.endsWith("gmail.com") ? c.pass.replace(/\s+/g, "") : c.pass;
-  const text = `Your FSRM sign-in code is ${code}. It works for 10 minutes. If you did not ask for this code, ignore this email.`;
-  await smtpSend({
-    host: c.host,
-    port: c.port,
-    secure: c.secure,
-    user: c.user,
-    pass,
-    from: c.from,
-    fromName: c.name,
+  const text = `Your FSRM sign-in code is ${code}. It works for 10 minutes.\n\nCheck your spam or junk folder. This code often goes there. If you find it in spam, mark the email as "Not spam" so the next code reaches your inbox.\n\nIf you did not ask for this code, ignore this email.`;
+  await sendMail({
     to: email,
     subject: `${code} is your FSRM code`,
     text,
@@ -359,8 +173,9 @@ function hitLimit(key, limit, windowMs) {
 }
 
 function ipOf(req) {
+  const real = String(req.headers["x-real-ip"] || req.headers["x-vercel-forwarded-for"] || "").split(",")[0].trim();
   const xf = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
-  return xf || req.socket?.remoteAddress || "unknown";
+  return real || xf || req.socket?.remoteAddress || "unknown";
 }
 
 function makeCode() {
@@ -433,6 +248,9 @@ export function mountAuth(app) {
     const code = String(req.body?.code || "").replace(/\s+/g, "");
     if (!validEmail(email)) return send(res, 400, { error: "Type a valid email address." });
     if (!/^\d{8}$/.test(code)) return send(res, 400, { error: "Type the 8-digit code from the email." });
+    if (hitLimit("vfip:" + ipOf(req), 40, 15 * 60_000) || hitLimit("vfem:" + email, 15, 15 * 60_000)) {
+      return send(res, 429, { error: "Too many tries. Wait a few minutes, then try again." });
+    }
 
     const cookies = parseCookies(req);
     const rawOtp = cookies[OTP_COOKIE] || "";

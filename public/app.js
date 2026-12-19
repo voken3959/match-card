@@ -1,6 +1,7 @@
 /* Match Card — draws the score graphic on a 1080 × 1350 canvas. */
 import { LAYOUT_ORDER, buildLayoutItems } from "./layout.js";
 import { computeCardLayout } from "./formats.js";
+import { drawEventIcon } from "./card-icons.js";
 
 const canvas = document.getElementById("card");
 const mainCtx = canvas.getContext("2d");
@@ -9,6 +10,8 @@ let shadowK = 1;
 const W = 1080;
 const H = 1350;
 const WATERMARK = "fsrm-app.vercel.app";
+const FONT = '"PT Sans"';
+const DEFAULT_BG = "#0d1a14";
 
 // Canvas shadows ignore the context scale, so scale them by hand for big exports.
 function setShadow(color, blur, oy) {
@@ -22,7 +25,6 @@ const els = {
   q: document.getElementById("q"),
   go: document.getElementById("go"),
   status: document.getElementById("status"),
-  samples: document.getElementById("samples"),
   matchBox: document.getElementById("matchBox"),
   matchTitle: document.getElementById("matchTitle"),
   matchMeta: document.getElementById("matchMeta"),
@@ -31,95 +33,12 @@ const els = {
   scorerRow: document.getElementById("scorerRow"),
   scorerBtns: [...document.querySelectorAll("[data-scorers]")],
   candidates: document.getElementById("candidates"),
-  bgGrid: document.getElementById("bgGrid"),
   fileInput: document.getElementById("fileInput"),
   photoCtl: document.getElementById("photoCtl"),
   zoom: document.getElementById("zoom"),
   resetPhoto: document.getElementById("resetPhoto"),
   download: document.getElementById("download"),
 };
-
-/* ------------------------------------------------------------------ */
-/* Built-in gradient themes                                            */
-/* ------------------------------------------------------------------ */
-const THEMES = [
-  {
-    id: "night",
-    name: "Night",
-    top: "#081a24",
-    mid: "#0e4832",
-    bottom: "#020e0a",
-    glows: [
-      { x: 0.16, y: 0.06, r: 0.72, c: "255,240,205", a: 0.32 },
-      { x: 0.9, y: 0.0, r: 0.55, c: "205,235,255", a: 0.2 },
-    ],
-    bokeh: [
-      { x: 0.72, y: 0.2, r: 0.05, c: "255,236,190", a: 0.35 },
-      { x: 0.84, y: 0.11, r: 0.03, c: "255,236,190", a: 0.45 },
-      { x: 0.6, y: 0.09, r: 0.026, c: "255,255,255", a: 0.22 },
-      { x: 0.34, y: 0.14, r: 0.042, c: "255,236,190", a: 0.18 },
-      { x: 0.5, y: 0.24, r: 0.02, c: "255,255,255", a: 0.2 },
-    ],
-    stripe: 0.06,
-    stripeTint: "255,255,255",
-  },
-  {
-    id: "emerald",
-    name: "Emerald",
-    top: "#053322",
-    mid: "#0f6a40",
-    bottom: "#02170d",
-    glows: [
-      { x: 0.78, y: -0.04, r: 0.85, c: "240,255,220", a: 0.36 },
-      { x: 0.1, y: 0.18, r: 0.5, c: "180,255,210", a: 0.12 },
-    ],
-    bokeh: [
-      { x: 0.2, y: 0.1, r: 0.04, c: "235,255,225", a: 0.25 },
-      { x: 0.66, y: 0.08, r: 0.03, c: "235,255,225", a: 0.3 },
-      { x: 0.88, y: 0.2, r: 0.05, c: "235,255,225", a: 0.2 },
-    ],
-    stripe: 0.075,
-    stripeTint: "255,255,255",
-  },
-  {
-    id: "sunset",
-    name: "Sunset",
-    top: "#3b1505",
-    mid: "#a34a17",
-    bottom: "#180803",
-    glows: [
-      { x: 0.26, y: 0.14, r: 0.72, c: "255,196,110", a: 0.6 },
-      { x: 0.85, y: 0.02, r: 0.5, c: "255,120,60", a: 0.22 },
-    ],
-    bokeh: [
-      { x: 0.62, y: 0.17, r: 0.05, c: "255,214,150", a: 0.3 },
-      { x: 0.78, y: 0.27, r: 0.028, c: "255,214,150", a: 0.35 },
-      { x: 0.4, y: 0.3, r: 0.024, c: "255,230,190", a: 0.25 },
-    ],
-    stripe: 0.05,
-    stripeTint: "0,0,0",
-  },
-  {
-    id: "midnight",
-    name: "Midnight",
-    top: "#0b1230",
-    mid: "#1a2b63",
-    bottom: "#04060f",
-    glows: [
-      { x: 0.8, y: 0.05, r: 0.8, c: "150,190,255", a: 0.4 },
-      { x: 0.12, y: 0.3, r: 0.55, c: "120,160,255", a: 0.16 },
-    ],
-    bokeh: [
-      { x: 0.7, y: 0.16, r: 0.04, c: "190,215,255", a: 0.3 },
-      { x: 0.86, y: 0.24, r: 0.026, c: "190,215,255", a: 0.4 },
-      { x: 0.24, y: 0.1, r: 0.035, c: "190,215,255", a: 0.2 },
-    ],
-    stripe: 0.04,
-    stripeTint: "255,255,255",
-  },
-];
-
-const themeById = (id) => THEMES.find((t) => t.id === id) || THEMES[0];
 
 /* ------------------------------------------------------------------ */
 /* State                                                               */
@@ -134,119 +53,25 @@ const state = {
   showScorers: false,
   scorers: null,
   logoToken: null,
-  bg: { type: "theme", id: "night" },
+  bg: { type: "none" },
   bgImg: null,
-  photos: [],
   upload: null,
   zoom: 1,
   format: "classic",
   layout: {},
   designLayouts: {},
+  leagueLogo: null,
 };
 
 /* ------------------------------------------------------------------ */
 /* Fonts                                                               */
 /* ------------------------------------------------------------------ */
 const FONTS_READY = Promise.all([
-  document.fonts.load('800 170px "Montserrat"'),
-  document.fonts.load('600 26px "Montserrat"'),
-  document.fonts.load('600 22px "Montserrat"'),
-  document.fonts.load('600 16px "Montserrat"'),
+  document.fonts.load(`700 170px ${FONT}`),
+  document.fonts.load(`700 22px ${FONT}`),
+  document.fonts.load(`700 20px ${FONT}`),
+  document.fonts.load(`400 16px ${FONT}`),
 ]).catch(() => {});
-
-/* ------------------------------------------------------------------ */
-/* Drawing: background themes                                          */
-/* ------------------------------------------------------------------ */
-function drawStripes(c, w, h, alpha, tint) {
-  const off = document.createElement("canvas");
-  off.width = w;
-  off.height = h;
-  const o = off.getContext("2d");
-  const n = 12;
-  const bw = w / n;
-  for (let i = 0; i < n; i += 2) {
-    o.fillStyle = `rgba(${tint},${alpha})`;
-    o.fillRect(i * bw, 0, bw + 1, h);
-  }
-  o.globalCompositeOperation = "destination-in";
-  const fg = o.createLinearGradient(0, h * 0.22, 0, h);
-  fg.addColorStop(0, "rgba(0,0,0,0)");
-  fg.addColorStop(0.35, "rgba(0,0,0,0.85)");
-  fg.addColorStop(1, "rgba(0,0,0,0.18)");
-  o.fillStyle = fg;
-  o.fillRect(0, 0, w, h);
-  c.drawImage(off, 0, 0);
-}
-
-function drawTheme(c, w, h, t) {
-  const g = c.createLinearGradient(0, 0, 0, h);
-  g.addColorStop(0, t.top);
-  g.addColorStop(0.52, t.mid);
-  g.addColorStop(1, t.bottom);
-  c.fillStyle = g;
-  c.fillRect(0, 0, w, h);
-
-  for (const gl of t.glows || []) {
-    const r = gl.r * w;
-    const rg = c.createRadialGradient(gl.x * w, gl.y * h, 0, gl.x * w, gl.y * h, r);
-    rg.addColorStop(0, `rgba(${gl.c},${gl.a})`);
-    rg.addColorStop(0.45, `rgba(${gl.c},${gl.a * 0.35})`);
-    rg.addColorStop(1, `rgba(${gl.c},0)`);
-    c.fillStyle = rg;
-    c.fillRect(0, 0, w, h);
-  }
-
-  for (const b of t.bokeh || []) {
-    const r = b.r * w;
-    const rg = c.createRadialGradient(b.x * w, b.y * h, 0, b.x * w, b.y * h, r);
-    rg.addColorStop(0, `rgba(${b.c},${b.a})`);
-    rg.addColorStop(0.65, `rgba(${b.c},${b.a * 0.45})`);
-    rg.addColorStop(1, `rgba(${b.c},0)`);
-    c.fillStyle = rg;
-    c.beginPath();
-    c.arc(b.x * w, b.y * h, r, 0, Math.PI * 2);
-    c.fill();
-  }
-
-  if (t.stripe) drawStripes(c, w, h, t.stripe, t.stripeTint);
-
-  const vg = c.createRadialGradient(w * 0.5, h * 0.42, Math.min(w, h) * 0.25, w * 0.5, h * 0.5, Math.max(w, h) * 0.75);
-  vg.addColorStop(0, "rgba(0,0,0,0)");
-  vg.addColorStop(1, "rgba(0,0,0,0.55)");
-  c.fillStyle = vg;
-  c.fillRect(0, 0, w, h);
-}
-
-/* ------------------------------------------------------------------ */
-/* Drawing: film grain                                                 */
-/* ------------------------------------------------------------------ */
-const grain = (() => {
-  const c = document.createElement("canvas");
-  c.width = c.height = 160;
-  const g = c.getContext("2d");
-  const id = g.createImageData(160, 160);
-  for (let i = 0; i < id.data.length; i += 4) {
-    const v = Math.floor(Math.random() * 255);
-    id.data[i] = id.data[i + 1] = id.data[i + 2] = v;
-    id.data[i + 3] = 255;
-  }
-  g.putImageData(id, 0, 0);
-  return c;
-})();
-
-function drawGrain() {
-  ctx.save();
-  ctx.globalAlpha = 0.07;
-  ctx.globalCompositeOperation = "overlay";
-  const pat = ctx.createPattern(grain, "repeat");
-  // Keep the grain at pixel size in big exports, so it stays fine and soft.
-  if (pat && shadowK !== 1 && pat.setTransform && typeof DOMMatrix !== "undefined") {
-    pat.setTransform(new DOMMatrix().scale(1 / shadowK));
-  }
-  ctx.fillStyle = pat;
-  ctx.fillRect(0, 0, W, H);
-  ctx.restore();
-}
 
 /* ------------------------------------------------------------------ */
 /* Drawing: photo background with zoom                                 */
@@ -350,7 +175,7 @@ function crestAltDiffers(logo, logoAlt) {
   return Math.abs(logoBrightness(logo) - logoBrightness(logoAlt)) > 0.08;
 }
 
-const SCORE_WEIGHT = 800;
+const SCORE_WEIGHT = 700;
 
 function statusLabel(match) {
   if (!match) return "FULL TIME";
@@ -464,7 +289,7 @@ function drawNumber(str, cx, baseline, size) {
   ctx.textBaseline = "alphabetic";
   ctx.fillStyle = "#ffffff";
   setShadow("rgba(0,0,0,0.5)", 30, 8);
-  ctx.font = `${SCORE_WEIGHT} ${size}px "Montserrat"`;
+  ctx.font = `${SCORE_WEIGHT} ${size}px ${FONT}`;
   ctx.fillText(str, cx, baseline);
   ctx.restore();
 }
@@ -519,6 +344,19 @@ function drawLabel(lbl) {
   ctx.restore();
 }
 
+function drawLeagueLogo(item) {
+  const img = state.leagueLogo;
+  if (!item || !img || !img.naturalWidth) return;
+  const r = Math.min(item.maxW / img.naturalWidth, item.maxH / img.naturalHeight);
+  const w = img.naturalWidth * r;
+  const h = img.naturalHeight * r;
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(img, item.cx - w / 2, item.cy - h / 2, w, h);
+  ctx.restore();
+}
+
 // Dark fade along all four edges of the card.
 function drawEdgeFade() {
   const dx = W * 0.125;
@@ -540,43 +378,20 @@ function drawEdgeFade() {
   ctx.restore();
 }
 
-function drawBall(cx, cy, r) {
+// Event icons are drawn crisp, without the text shadow.
+function drawScorerIcon(kind, x, cy, r) {
   ctx.save();
-  setShadow("rgba(0,0,0,0.45)", 8, 2);
-  ctx.fillStyle = "rgba(255,255,255,0.96)";
-  ctx.beginPath();
-  ctx.arc(cx, cy, r, 0, Math.PI * 2);
-  ctx.fill();
   ctx.shadowColor = "transparent";
-  ctx.fillStyle = "rgba(6,10,8,0.92)";
-  ctx.strokeStyle = "rgba(6,10,8,0.92)";
-  ctx.lineWidth = Math.max(1.3, r * 0.17);
-  ctx.lineCap = "round";
-  const inner = r * 0.42;
-  const outer = r * 0.9;
-  const pts = [];
-  for (let i = 0; i < 5; i++) {
-    const a = -Math.PI / 2 + (i * 2 * Math.PI) / 5;
-    pts.push([cx + Math.cos(a) * inner, cy + Math.sin(a) * inner, a]);
-  }
-  ctx.beginPath();
-  pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-  ctx.closePath();
-  ctx.fill();
-  for (const [x, y, a] of pts) {
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.lineTo(cx + Math.cos(a) * outer, cy + Math.sin(a) * outer);
-    ctx.stroke();
-  }
+  ctx.shadowBlur = 0;
+  ctx.shadowOffsetY = 0;
+  drawEventIcon(ctx, kind || "goal", x, cy, r);
   ctx.restore();
 }
 
 function drawScorers(sc) {
-  if (!sc) return;
-  const { top, lh, fs, home, away, bounds } = sc;
-  const iconR = Math.max(8, fs * 0.42);
-  const { leftIconX, leftMinX, leftNameX, rightNameX, rightMinX, rightIconX } = bounds;
+  if (!sc || !sc.cols) return;
+  const { top, lh, fs, home, away, cols } = sc;
+  const r = cols.r || Math.max(7, fs * 0.44);
   ctx.save();
   ctx.textBaseline = "alphabetic";
   setShadow("rgba(0,0,0,0.55)", 10, 2);
@@ -586,25 +401,27 @@ function drawScorers(sc) {
     const base = cy + fs * 0.35;
     const h = home[i];
     const a = away[i];
+    // Home: name, time, icon (icon near the centre).
     if (h) {
-      drawBall(leftIconX, cy, iconR);
-      ctx.font = `600 ${fs}px "Montserrat"`;
-      ctx.textAlign = "left";
-      ctx.fillStyle = "rgba(255,255,255,0.86)";
-      ctx.fillText(h.minute, leftMinX, base);
+      ctx.font = `700 ${fs}px ${FONT}`;
       ctx.textAlign = "right";
       ctx.fillStyle = "rgba(255,255,255,0.97)";
-      ctx.fillText(h.name, leftNameX, base);
+      ctx.fillText(h.name, cols.homeNameRight, base);
+      ctx.fillStyle = "rgba(255,255,255,0.80)";
+      ctx.font = `400 ${fs}px ${FONT}`;
+      ctx.fillText(h.time, cols.homeMinRight, base);
+      drawScorerIcon(h.kind, cols.homeIconX, cy, r);
     }
+    // Away: icon (near the centre), time, name.
     if (a) {
-      drawBall(rightIconX, cy, iconR);
-      ctx.font = `600 ${fs}px "Montserrat"`;
+      drawScorerIcon(a.kind, cols.awayIconX, cy, r);
+      ctx.font = `400 ${fs}px ${FONT}`;
       ctx.textAlign = "left";
+      ctx.fillStyle = "rgba(255,255,255,0.80)";
+      ctx.fillText(a.time, cols.awayMinLeft, base);
       ctx.fillStyle = "rgba(255,255,255,0.97)";
-      ctx.fillText(a.name, rightNameX, base);
-      ctx.textAlign = "right";
-      ctx.fillStyle = "rgba(255,255,255,0.86)";
-      ctx.fillText(a.minute, rightMinX, base);
+      ctx.font = `700 ${fs}px ${FONT}`;
+      ctx.fillText(a.name, cols.awayNameLeft, base);
     }
   }
   ctx.restore();
@@ -614,7 +431,7 @@ function drawWatermark(pos) {
   if (state.premium) return;
   const { x: startX = 56, y = 66 } = pos || {};
   ctx.save();
-  ctx.font = '600 16px "Montserrat"';
+  ctx.font = `700 16px ${FONT}`;
   ctx.textAlign = "left";
   ctx.textBaseline = "alphabetic";
   ctx.fillStyle = "rgba(255,255,255,0.6)";
@@ -630,14 +447,18 @@ function drawWatermark(pos) {
 
 function drawCard() {
   ctx.clearRect(0, 0, W, H);
-  ctx.fillStyle = "#05100b";
-  ctx.fillRect(0, 0, W, H);
-
   if (state.bg.type === "photo" && state.bgImg) {
     drawPhoto();
   } else {
-    drawTheme(ctx, W, H, themeById(state.bg.id));
-    drawGrain();
+    ctx.fillStyle = DEFAULT_BG;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  // Before a match is picked, show only the background (and photo shade).
+  // No panel, label, score, crests, scorers or watermark on the empty state.
+  if (!state.match) {
+    if (state.bg.type === "photo" && state.bgImg) drawOverlays();
+    return;
   }
 
   drawOverlays();
@@ -651,6 +472,7 @@ function drawCard() {
   withItemTransform(items.score, () => drawScore(layout.score));
   withItemTransform(items.scorers, () => drawScorers(layout.scorers));
   withItemTransform(items.label, () => drawLabel(layout.label));
+  drawLeagueLogo(layout.league);
   if (!fadeEarly) drawEdgeFade();
   drawWatermark(layout.watermark);
 }
@@ -726,9 +548,7 @@ export {
   H,
   els,
   state,
-  THEMES,
   FONTS_READY,
-  drawTheme,
   loadImageSafe,
   fmtDate,
   fmtTime,

@@ -1,6 +1,7 @@
 /* Card design picker: Classic is free, the four extra designs need Premium. */
 import { FORMATS } from "./formats.js";
 import { openPremium } from "./auth-ui.js";
+import { iconSvg } from "./icons.js";
 
 export function initDesignPicker({ state, render }) {
   const bar = document.getElementById("formatBar");
@@ -24,6 +25,7 @@ export function initDesignPicker({ state, render }) {
       const lock = document.createElement("span");
       lock.className = "fmt-lock";
       lock.setAttribute("aria-hidden", "true");
+      lock.innerHTML = iconSvg("lock", 12);
       b.append(glyph, name, lock);
       b.addEventListener("click", () => pick(f.id));
       opts.append(b);

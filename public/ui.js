@@ -5,8 +5,8 @@ import { initLayoutEditor } from "./layout-ui.js";
 import { initDesignPicker } from "./design-ui.js";
 import { enhancePhoto, makeCanvas } from "./photo.js";
 import { createBgUI } from "./bg-ui.js";
-import { cardMade, cardDownloaded } from "./fx.js";
 import { createLimits } from "./limits.js";
+import { openHistory } from "./history.js";
 
 state.premium = false;
 const limits = createLimits(state);
@@ -26,8 +26,11 @@ function setStatus(kind, message) {
   }
 }
 
-const { renderBgGrid, chooseBg } = createBgUI({ els, state, loadImageSafe, render, setStatus });
+const bgUI = createBgUI({ els, state, loadImageSafe, render, setStatus });
 
+/* ------------------------------------------------------------------ */
+/* Photo upload                                                        */
+/* ------------------------------------------------------------------ */
 let uploadSeq = 0;
 
 async function onFile(file) {
@@ -67,11 +70,13 @@ async function onFile(file) {
     enhanced = null;
   }
   if (seq !== uploadSeq) return;
-  state.upload = { src, enhanced };
+  await bgUI.setUpload({ src, enhanced });
   setStatus("ok", "");
-  await chooseBg({ type: "photo", id: "upload", name: "Your photo", src });
 }
 
+/* ------------------------------------------------------------------ */
+/* Match controls                                                      */
+/* ------------------------------------------------------------------ */
 function updateMatchUI() {
   const m = state.match;
   if (!m) {
@@ -134,6 +139,9 @@ function updateScorerUI() {
 }
 
 async function selectMatch(i) {
+  // A new game starts a new history design.
+  recordToken++;
+  activeRecordId = null;
   state.matchIndex = i;
   state.match = state.matches[i];
   state.crestMode = "auto";
@@ -141,6 +149,7 @@ async function selectMatch(i) {
   state.scorers = null;
   state.logos = { home: null, away: null };
   state.logosAlt = { home: null, away: null };
+  state.leagueLogo = null;
   const token = Symbol("logos");
   state.logoToken = token;
   updateMatchUI();
@@ -162,11 +171,19 @@ async function selectMatch(i) {
     scorersReq,
   ]);
   if (state.logoToken !== token) return;
+  const logoUrl = scorers && typeof scorers.leagueLogo === "string" ? scorers.leagueLogo : "";
+  const leagueImg = logoUrl ? await loadImageSafe(logoUrl) : null;
+  if (state.logoToken !== token) return;
+  m.leagueLogoUrl = logoUrl;
   state.logos = { home: homeImg, away: awayImg };
   state.logosAlt = { home: homeAlt, away: awayAlt };
+  state.leagueLogo = leagueImg && leagueImg.naturalWidth ? leagueImg : null;
   state.scorers =
     scorers && Array.isArray(scorers.home) && Array.isArray(scorers.away)
-      ? scorers
+      ? {
+          home: scorers.home.filter((x) => x && x.name),
+          away: scorers.away.filter((x) => x && x.name),
+        }
       : { home: [], away: [] };
   state.showScorers = state.scorers.home.length > 0 || state.scorers.away.length > 0;
   updateCrestUI();
@@ -178,7 +195,7 @@ let resolveSeq = 0;
 async function resolve(raw) {
   const query = String(raw || "").trim();
   if (!query) {
-    setStatus("error", "Paste a match link, or type a fixture like 'Arsenal vs Liverpool'.");
+    setStatus("error", "Paste a match link, or type two team names with vs between them.");
     return;
   }
   const seq = ++resolveSeq;
@@ -204,7 +221,7 @@ async function resolve(raw) {
     await selectMatch(0);
     if (seq !== resolveSeq) return;
     setStatus("ok", "");
-    cardMade();
+    scrollPreviewIntoView();
     const url = new URL(location.href);
     url.searchParams.set("q", query);
     history.replaceState(null, "", url);
@@ -216,6 +233,9 @@ async function resolve(raw) {
   }
 }
 
+/* ------------------------------------------------------------------ */
+/* Download                                                            */
+/* ------------------------------------------------------------------ */
 function fileName() {
   const m = state.match;
   const clean = (s) =>
@@ -257,7 +277,7 @@ async function download() {
     setTimeout(() => URL.revokeObjectURL(url), 10000);
     setStatus("ok", "");
     limits.record();
-    cardDownloaded();
+    scheduleSave(0);
   } catch {
     setStatus("error", "Could not make the PNG. Try again.");
   } finally {
@@ -265,35 +285,271 @@ async function download() {
   }
 }
 
-const SAMPLES = [
-  {
-    tag: "SofaScore link",
-    label: "Arsenal vs Coventry City",
-    q: "https://sofascore.com/football/match/arsenal-coventry-city/lsR#id:16363633",
-  },
-  { tag: "Type it", label: "Juventus vs Monza", q: "Juventus vs Monza" },
-  { tag: "Type it", label: "Barcelona vs Real Madrid", q: "Barcelona vs Real Madrid" },
-];
+/* ------------------------------------------------------------------ */
+/* History: last 10 designs (IndexedDB)                                */
+/* ------------------------------------------------------------------ */
+const historyListEl = document.getElementById("historyList");
+const historyEmptyEl = document.getElementById("historyEmpty");
+let historyStore = null;
+let activeRecordId = null;
+let recordToken = 0;
+let saveTimer = null;
+let saving = false;
+let saveAgain = false;
+let restoring = false;
 
-function buildSamples() {
-  els.samples.innerHTML = "";
-  for (const s of SAMPLES) {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = "chip";
-    b.title = s.q;
-    const tag = document.createElement("span");
-    tag.className = "chip-tag";
-    tag.textContent = s.tag;
-    b.append(tag, document.createTextNode(s.label));
-    b.addEventListener("click", () => {
-      els.q.value = s.q;
-      resolve(s.q);
-    });
-    els.samples.append(b);
+function clone(value) {
+  if (value == null) return value;
+  try {
+    return JSON.parse(JSON.stringify(value));
+  } catch {
+    return value;
   }
 }
 
+function recordTitle(m) {
+  if (!m || !m.home || !m.away) return "Match card";
+  const h = m.home.short || m.home.name || "Home";
+  const a = m.away.short || m.away.name || "Away";
+  if (m.homeScore != null && m.awayScore != null) return `${h} ${m.homeScore}–${m.awayScore} ${a}`;
+  return `${h} vs ${a}`;
+}
+
+function historyThumb() {
+  const out = makeCanvas(216, 270);
+  try {
+    renderTo(out);
+    return out.toDataURL("image/jpeg", 0.72);
+  } catch {
+    return "";
+  }
+}
+
+// Store a compact JPEG for history instead of the raw upload data URL
+// (a phone photo can be tens of MB, which quickly fills IndexedDB).
+function historyPhoto() {
+  if (!(state.bg && state.bg.type === "photo") || !state.bgImg) return null;
+  try {
+    const src = state.upload && state.upload.enhanced ? state.upload.enhanced : state.bgImg;
+    const sw = src.naturalWidth || src.width || 0;
+    const sh = src.naturalHeight || src.height || 0;
+    if (!sw || !sh) return state.upload?.src || null;
+    const MAX_W = 1536;
+    const MAX_H = 1920;
+    const k = Math.min(1, MAX_W / sw, MAX_H / sh);
+    const w = Math.max(1, Math.round(sw * k));
+    const h = Math.max(1, Math.round(sh * k));
+    const c = makeCanvas(w, h);
+    const g = c.getContext("2d");
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = "high";
+    g.fillStyle = "#0d1a14";
+    g.fillRect(0, 0, w, h);
+    g.drawImage(src, 0, 0, w, h);
+    return c.toDataURL("image/jpeg", 0.86);
+  } catch {
+    return state.upload?.src || null;
+  }
+}
+
+function snapshot() {
+  const rec = {
+    savedAt: Date.now(),
+    match: clone(state.match),
+    scorers: state.scorers
+      ? { home: clone(state.scorers.home || []), away: clone(state.scorers.away || []) }
+      : { home: [], away: [] },
+    showScorers: Boolean(state.showScorers),
+    crestMode: state.crestMode || "auto",
+    format: state.format || "classic",
+    layout: clone(state.layout || {}),
+    designLayouts: clone(state.designLayouts || {}),
+    photo: historyPhoto(),
+    zoom: Number(state.zoom) || 1,
+    thumb: historyThumb(),
+  };
+  if (activeRecordId != null) rec.id = activeRecordId;
+  return rec;
+}
+
+function scheduleSave(delay = 600) {
+  if (restoring || !state.match || !historyStore) return;
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    saveTimer = null;
+    saveCurrent();
+  }, delay);
+}
+
+async function saveCurrent() {
+  if (restoring || !state.match || !historyStore) return;
+  if (saving) {
+    saveAgain = true;
+    return;
+  }
+  saving = true;
+  const token = recordToken;
+  try {
+    if (activeRecordId == null && state.match) {
+      const list = await historyStore.list();
+      const mid = state.match.id != null ? String(state.match.id) : "";
+      const same = list.find((r) => {
+        if (!r || !r.match) return false;
+        if (mid) return String(r.match.id) === mid;
+        return (
+          r.match.home && r.match.away && state.match.home && state.match.away &&
+          String(r.match.home.id) === String(state.match.home.id) &&
+          String(r.match.away.id) === String(state.match.away.id) &&
+          String(r.match.kickoff || "") === String(state.match.kickoff || "")
+        );
+      });
+      if (same && token === recordToken) activeRecordId = same.id;
+    }
+    if (token !== recordToken) return;
+    const rec = snapshot();
+    const newId = await historyStore.put(rec);
+    if (token === recordToken && newId != null) activeRecordId = newId;
+    await renderHistory();
+  } catch {
+    // History is best effort; the card still works without it.
+  } finally {
+    saving = false;
+    if (saveAgain) {
+      saveAgain = false;
+      scheduleSave();
+    }
+  }
+}
+
+async function renderHistory() {
+  if (!historyListEl) return;
+  let list = [];
+  if (historyStore) {
+    try {
+      list = await historyStore.list();
+    } catch {
+      list = [];
+    }
+  }
+  historyListEl.innerHTML = "";
+  for (const rec of list) {
+    const title = recordTitle(rec.match);
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "hist-item" + (rec.id === activeRecordId ? " active" : "");
+    b.dataset.id = String(rec.id);
+    b.title = title;
+    b.setAttribute("aria-label", `Open design: ${title}`);
+    if (rec.thumb) {
+      const im = document.createElement("img");
+      im.className = "hist-thumb";
+      im.src = rec.thumb;
+      im.alt = `Card: ${title}`;
+      im.draggable = false;
+      b.append(im);
+    }
+    const cap = document.createElement("span");
+    cap.className = "hist-cap";
+    cap.textContent = title;
+    b.append(cap);
+    b.addEventListener("click", () => restoreRecord(rec));
+    historyListEl.append(b);
+  }
+  if (historyEmptyEl) historyEmptyEl.hidden = list.length > 0;
+}
+
+async function restoreRecord(rec) {
+  if (!rec || !rec.match || !rec.match.home || !rec.match.away) return;
+  restoring = true;
+  if (saveTimer) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+  }
+  recordToken++;
+  const token = Symbol("restore");
+  state.logoToken = token;
+  const previousRecordId = activeRecordId;
+  activeRecordId = rec.id;
+  try {
+    const m = clone(rec.match);
+    state.match = m;
+    state.matches = [m];
+    state.matchIndex = 0;
+    state.crestMode = rec.crestMode === "original" || rec.crestMode === "alt" ? rec.crestMode : "auto";
+    state.scorers = {
+      home: Array.isArray(rec.scorers?.home) ? clone(rec.scorers.home) : [],
+      away: Array.isArray(rec.scorers?.away) ? clone(rec.scorers.away) : [],
+    };
+    state.showScorers =
+      Boolean(rec.showScorers) && (state.scorers.home.length > 0 || state.scorers.away.length > 0);
+    state.format = typeof rec.format === "string" ? rec.format : "classic";
+    state.layout = rec.layout && typeof rec.layout === "object" ? clone(rec.layout) : {};
+    state.designLayouts =
+      rec.designLayouts && typeof rec.designLayouts === "object" ? clone(rec.designLayouts) : {};
+    state.logos = { home: null, away: null };
+    state.logosAlt = { home: null, away: null };
+    state.leagueLogo = null;
+    updateMatchUI();
+    updateCrestUI();
+    updateScorerUI();
+    if (rec.photo) {
+      const photoImg = await loadImageSafe(rec.photo);
+      if (state.logoToken !== token) {
+        activeRecordId = previousRecordId;
+        return;
+      }
+      await bgUI.setUpload({ src: rec.photo, enhanced: photoImg && photoImg.naturalWidth ? photoImg : null });
+    } else {
+      bgUI.clearPhoto();
+    }
+    // bgUI.setUpload resets zoom, so apply the saved zoom after it.
+    state.zoom = Math.min(2.6, Math.max(1, Number(rec.zoom) || 1));
+    els.zoom.value = String(Math.round(state.zoom * 100));
+    if (state.logoToken !== token) {
+      activeRecordId = previousRecordId;
+      return;
+    }
+    const logoUrl = typeof m.leagueLogoUrl === "string" ? m.leagueLogoUrl : "";
+    const [homeImg, awayImg, homeAlt, awayAlt, leagueImg] = await Promise.all([
+      loadImageSafe(m.home.logo),
+      loadImageSafe(m.away.logo),
+      loadImageSafe(m.home.logoAlt),
+      loadImageSafe(m.away.logoAlt),
+      logoUrl ? loadImageSafe(logoUrl) : Promise.resolve(null),
+    ]);
+    if (state.logoToken !== token) {
+      activeRecordId = previousRecordId;
+      return;
+    }
+    state.logos = { home: homeImg, away: awayImg };
+    state.logosAlt = { home: homeAlt, away: awayAlt };
+    state.leagueLogo = leagueImg && leagueImg.naturalWidth ? leagueImg : null;
+    updateCrestUI();
+    updateScorerUI();
+    render();
+    scrollPreviewIntoView();
+  } catch {
+    // Keep the current card if this record cannot be restored.
+  } finally {
+    restoring = false;
+  }
+  if (state.logoToken === token) {
+    renderHistory();
+    scheduleSave();
+  }
+}
+
+function scrollPreviewIntoView() {
+  if (!window.matchMedia || !window.matchMedia("(max-width: 940px)").matches) return;
+  const wrap = document.querySelector(".canvas-wrap");
+  if (!wrap) return;
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  wrap.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "center" });
+}
+
+/* ------------------------------------------------------------------ */
+/* Events and start                                                    */
+/* ------------------------------------------------------------------ */
 function bindEvents() {
   els.form.addEventListener("submit", (e) => {
     e.preventDefault();
@@ -330,28 +586,37 @@ function bindEvents() {
   });
 }
 
+/* Expose the active design and layout-edit state to CSS (placeholder placement). */
+function syncCanvasWrap() {
+  const wrap = document.querySelector(".canvas-wrap");
+  if (!wrap) return;
+  wrap.dataset.format = state.match ? (state.premium === true ? state.format || "classic" : "classic") : "";
+  const ov = document.getElementById("layoutOverlay");
+  wrap.classList.toggle("editing", Boolean(ov && !ov.hidden));
+}
+
 async function init() {
   await FONTS_READY;
-  buildSamples();
   bindEvents();
   const syncLayoutUI = initLayoutEditor({ canvas, state, W, H, getLayoutItems, render });
   const syncDesignUI = initDesignPicker({ state, render });
   limits.bind();
+  try {
+    historyStore = await openHistory();
+  } catch {
+    historyStore = null;
+  }
+  await renderHistory();
   setAfterRender(() => {
     syncLayoutUI();
     syncDesignUI();
+    syncCanvasWrap();
+    bgUI.syncPhotoUI();
     limits.sync();
+    scheduleSave();
   });
   initAuth({ els, state, render, setStatus });
-  try {
-    const res = await fetch("/backgrounds/backgrounds.json");
-    if (res.ok) {
-      const list = await res.json();
-      if (Array.isArray(list)) state.photos = list.filter((p) => p && p.src);
-    }
-  } catch {}
-  els.photoCtl.hidden = true;
-  renderBgGrid();
+  bgUI.syncPhotoUI();
   render();
   const q = new URLSearchParams(location.search).get("q");
   if (q) {

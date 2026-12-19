@@ -11,6 +11,40 @@ const ESPN = "https://site.web.api.espn.com";
 
 const app = express();
 app.disable("x-powered-by");
+
+// Security headers for every response.
+app.use((req, res, next) => {
+  res.set(
+    "Content-Security-Policy",
+    "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+  );
+  res.set("X-Content-Type-Options", "nosniff");
+  res.set("X-Frame-Options", "DENY");
+  res.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  next();
+});
+
+// Light per-IP rate limit for the football data routes (best effort, per server instance).
+const apiHits = (globalThis.__fsrmApiHits ||= new Map());
+const API_WINDOW_MS = 5 * 60_000;
+const API_LIMIT = 240;
+function apiRateLimit(req, res, next) {
+  const real = String(req.headers["x-real-ip"] || req.headers["x-vercel-forwarded-for"] || "").split(",")[0].trim();
+  const xf = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
+  const ip = real || xf || req.socket?.remoteAddress || "unknown";
+  const now = Date.now();
+  const arr = (apiHits.get(ip) || []).filter((t) => now - t < API_WINDOW_MS);
+  arr.push(now);
+  apiHits.set(ip, arr);
+  if (apiHits.size > 5000) apiHits.clear();
+  if (arr.length > API_LIMIT) {
+    res.set("Retry-After", "60");
+    return res.status(429).json({ error: "Too many requests. Try again in a moment." });
+  }
+  next();
+}
+
 app.use(express.static(path.join(__dirname, "public"), { extensions: ["html"] }));
 mountAuth(app);
 
@@ -138,6 +172,15 @@ function pickLogoAlt(obj) {
   const logos = obj?.logos || [];
   const dark = logos.find((l) => (Array.isArray(l.rel) ? l.rel.includes("dark") : l.rel === "dark"));
   return dark?.href || "";
+}
+
+// Competition logo for the card: prefer the dark-background version.
+function pickLeagueLogo(league) {
+  const logos = league?.logos || [];
+  const hasRel = (l, rel) => (Array.isArray(l.rel) ? l.rel.includes(rel) : l.rel === rel);
+  const dark = logos.find((l) => hasRel(l, "dark"));
+  const def = logos.find((l) => hasRel(l, "default") || hasRel(l, "full")) || logos[0];
+  return dark?.href || def?.href || "";
 }
 
 async function searchTeamsV3(query) {
@@ -403,7 +446,7 @@ function splitSlug(slug) {
 
 function parseInput(raw) {
   const s = String(raw || "").trim();
-  if (!s) return { error: "Paste a match link, or type a fixture like 'Arsenal vs Liverpool'." };
+  if (!s) return { error: "Paste a match link, or type two team names with 'vs' between them." };
 
   const looksLikeUrl =
     /^https?:\/\//i.test(s) || (!/\s/.test(s) && /^[a-z0-9-]+(\.[a-z0-9-]+)+(\/|$)/i.test(s));
@@ -414,7 +457,7 @@ function parseInput(raw) {
       .map((x) => x.trim())
       .filter(Boolean);
     if (parts.length === 2) return { type: "pair", home: parts[0], away: parts[1] };
-    return { error: "Type the fixture like 'Arsenal vs Liverpool', or paste a match link." };
+    return { error: "Type two team names with 'vs' between them, or paste a match link." };
   }
 
   let url;
@@ -475,7 +518,7 @@ function parseInput(raw) {
 
   return {
     error:
-      "I could not read team names from that link. Paste a SofaScore, FotMob or LiveScore match link, or type 'Arsenal vs Liverpool'.",
+      "I could not read team names from that link. Paste a SofaScore, FotMob or LiveScore match link, or type two team names with 'vs' between them.",
   };
 }
 
@@ -515,7 +558,7 @@ async function resolveQuery(raw) {
   if (!splits.length) {
     return {
       status: 400,
-      body: { error: "I could not read the team names in that link. Type the fixture instead, like 'Arsenal vs Liverpool'." },
+      body: { error: "I could not read the team names in that link. Type two team names with 'vs' between them instead." },
     };
   }
 
@@ -569,7 +612,7 @@ async function resolveQuery(raw) {
 /* ------------------------------------------------------------------ */
 /* Routes                                                              */
 /* ------------------------------------------------------------------ */
-app.get("/api/resolve", async (req, res) => {
+app.get("/api/resolve", apiRateLimit, async (req, res) => {
   try {
     const out = await resolveQuery(String(req.query.q || ""));
     res.status(out.status).json(out.body);
@@ -580,12 +623,25 @@ app.get("/api/resolve", async (req, res) => {
 });
 
 /* ------------------------------------------------------------------ */
-/* Goal scorers, from the ESPN match summary                           */
+/* Goal scorers and match events, from the ESPN match summary          */
 /* ------------------------------------------------------------------ */
-function scorerSuffix(type) {
+// Event kind for the scorer list: goal, own goal, penalty goal, penalty miss or red card.
+function scorerKind(type, scoringPlay) {
   const t = String(type || "").toLowerCase();
-  if (t.includes("own-goal")) return "OG";
-  if (t.startsWith("penalty")) return "pen";
+  if (t.includes("own-goal")) return "og";
+  if (t.startsWith("penalty")) {
+    if (scoringPlay || /scored/.test(t)) return "pen";
+    if (/missed|saved/.test(t)) return "penmiss";
+    return "";
+  }
+  if (t.includes("red-card")) return "red";
+  if (scoringPlay && t.includes("goal")) return "goal";
+  return "";
+}
+
+function scorerSuffix(kind) {
+  if (kind === "og") return "OG";
+  if (kind === "pen") return "pen";
   return "";
 }
 
@@ -593,18 +649,19 @@ function listScorers(keyEvents) {
   const order = [];
   const byKey = new Map();
   for (const e of keyEvents || []) {
-    if (!e.scoringPlay || e.shootout) continue;
+    if (e.shootout) continue;
     const typeText = `${e.type?.type || ""} ${e.type?.text || ""}`;
     if (/disallow|cancel|no-goal/i.test(typeText)) continue;
+    const kind = scorerKind(e.type?.type, e.scoringPlay === true);
+    if (!kind) continue;
     const teamId = String(e.team?.id || "");
     const name = e.participants?.[0]?.athlete?.displayName || "";
     const minute = e.clock?.displayValue || "";
     if (!teamId || !name) continue;
-    const suffix = scorerSuffix(e.type?.type);
-    const key = `${teamId}|${name}|${suffix}`;
+    const key = `${teamId}|${name}|${kind}`;
     let item = byKey.get(key);
     if (!item) {
-      item = { teamId, name, minutes: [], suffix };
+      item = { teamId, name, minutes: [], suffix: scorerSuffix(kind), kind };
       byKey.set(key, item);
       order.push(item);
     }
@@ -613,10 +670,10 @@ function listScorers(keyEvents) {
   return order;
 }
 
-app.get("/api/scorers", async (req, res) => {
+app.get("/api/scorers", apiRateLimit, async (req, res) => {
   const eventId = String(req.query.event || "");
   const league = String(req.query.league || "");
-  if (!/^\d+$/.test(eventId) || !/^[a-z0-9._-]{2,40}$/i.test(league)) {
+  if (!/^\d+$/.test(eventId) || league.length < 2 || league.length > 40 || !/^[a-z0-9]+(?:[._-][a-z0-9]+)*$/i.test(league)) {
     return res.status(400).json({ error: "Bad match id." });
   }
   try {
@@ -627,9 +684,11 @@ app.get("/api/scorers", async (req, res) => {
     const awayId = String(comp.competitors?.find((c) => c.homeAway === "away")?.team?.id || "");
     const strip = ({ teamId, ...rest }) => rest;
     const items = listScorers(j.keyEvents);
+    const leagueLogo = proxiedLogo(pickLeagueLogo(j.header?.league));
     res.json({
       home: items.filter((x) => x.teamId === homeId).map(strip),
       away: items.filter((x) => x.teamId === awayId).map(strip),
+      leagueLogo,
     });
   } catch (e) {
     console.error("scorers failed:", e?.message || e);
@@ -638,8 +697,24 @@ app.get("/api/scorers", async (req, res) => {
 });
 
 const LOGO_HOST = /(^|\.)espncdn\.com$/i;
+const LOGO_PATH = /^\/i\/(?:teamlogos|leagues|leaguelogos|sports\/soccer)\//i;
+const LOGO_TYPES = /^image\/(?:png|jpe?g|webp|gif)$/i;
+const LOGO_MAX_BYTES = 4 * 1024 * 1024;
+const LOGO_CACHE_LIMIT = 2500;
 
-app.get("/api/logo", async (req, res) => {
+function pruneLogoCache() {
+  const now = Date.now();
+  for (const [k, v] of store) {
+    if (v.exp <= now) store.delete(k);
+  }
+  while (store.size > LOGO_CACHE_LIMIT) {
+    const first = store.keys().next().value;
+    if (first === undefined) break;
+    store.delete(first);
+  }
+}
+
+app.get("/api/logo", apiRateLimit, async (req, res) => {
   const u = String(req.query.u || "");
   let parsed;
   try {
@@ -647,20 +722,25 @@ app.get("/api/logo", async (req, res) => {
   } catch {
     return res.status(400).end();
   }
-  if (parsed.protocol !== "https:" || !LOGO_HOST.test(parsed.hostname)) return res.status(400).end();
+  if (parsed.protocol !== "https:" || !LOGO_HOST.test(parsed.hostname) || !LOGO_PATH.test(parsed.pathname)) {
+    return res.status(400).end();
+  }
 
   try {
     const logo = await cached("logo:" + u, 24 * 3600_000, async () => {
       const r = await fetch(u, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(8000) });
       if (!r.ok) throw new Error("logo HTTP " + r.status);
-      return {
-        ct: r.headers.get("content-type") || "image/png",
-        data: Buffer.from(await r.arrayBuffer()),
-      };
+      const ct = String(r.headers.get("content-type") || "");
+      if (!LOGO_TYPES.test(ct)) throw new Error("logo type " + ct);
+      const len = Number(r.headers.get("content-length") || 0);
+      if (len > LOGO_MAX_BYTES) throw new Error("logo too large");
+      const data = Buffer.from(await r.arrayBuffer());
+      if (data.length > LOGO_MAX_BYTES) throw new Error("logo too large");
+      return { ct, data };
     });
+    if (store.size > LOGO_CACHE_LIMIT) pruneLogoCache();
     res.set("Content-Type", logo.ct);
     res.set("Cache-Control", "public, max-age=86400");
-    res.set("Access-Control-Allow-Origin", "*");
     res.send(logo.data);
   } catch {
     res.status(404).end();

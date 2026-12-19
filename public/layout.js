@@ -88,8 +88,8 @@ export function buildLayoutItems({ state, W, H, ctx, layout, home, away }) {
   const labelCy = lbl.baseline - 8;
   const labelW = Math.max(40, measureTracked(ctx, lbl.text, lbl.tracking, lbl.font));
   const sc = layout.scorers;
-  const scCount = sc ? Math.max(1, Math.max(sc.home.length, sc.away.length)) : 1;
-  const scH = sc ? scCount * sc.lh : 44;
+  const scRows = sc ? Math.max(1, sc.rows || Math.max(sc.home?.length || 0, sc.away?.length || 0)) : 1;
+  const scH = sc ? scRows * sc.lh : 44;
   const scCy = sc ? sc.top + scH / 2 : layout.score.item.cy;
   const scCx = sc ? sc.item.cx : W / 2;
   const scW = sc ? sc.item.w : W - 280;

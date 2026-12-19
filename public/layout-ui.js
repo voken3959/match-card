@@ -32,6 +32,7 @@ export function initLayoutEditor({ canvas, state, W, H, getLayoutItems, render }
 
   function syncLayoutUI() {
     if (!lay.bar || !lay.overlay) return;
+    const wrap = lay.overlay.parentElement;
     if (!state.premium) {
       if (hasCustomLayout()) state.layout = {};
       layoutEditing = false;
@@ -45,18 +46,20 @@ export function initLayoutEditor({ canvas, state, W, H, getLayoutItems, render }
       layoutDrag = null;
       lay.bar.hidden = true;
       lay.overlay.hidden = true;
+      if (wrap) wrap.classList.remove("editing");
       for (const el of layoutBoxes.values()) el.hidden = true;
       return;
     }
     lay.bar.hidden = false;
     if (!state.premium) {
       lay.edit.textContent = "Use with Premium";
-      lay.edit.classList.remove("ghost", "primary");
-      lay.edit.classList.add("premium");
+      lay.edit.classList.remove("premium", "primary");
+      lay.edit.classList.add("ghost");
       lay.edit.setAttribute("aria-label", "Use with Premium to move and resize any part of the card");
       lay.hint.textContent = "Move and resize any part of the card.";
       lay.reset.hidden = true;
       lay.overlay.hidden = true;
+      if (wrap) wrap.classList.remove("editing");
       for (const el of layoutBoxes.values()) el.hidden = true;
       return;
     }
@@ -70,6 +73,7 @@ export function initLayoutEditor({ canvas, state, W, H, getLayoutItems, render }
       : "Move and resize any part of the card.";
     lay.reset.hidden = !layoutEditing || !hasCustomLayout();
     lay.overlay.hidden = !layoutEditing;
+    if (wrap) wrap.classList.toggle("editing", layoutEditing);
     if (!layoutEditing) {
       for (const el of layoutBoxes.values()) el.hidden = true;
       return;
