@@ -1,5 +1,6 @@
 /* Match Card — draws the score graphic on a 1080 × 1350 canvas. */
 import { LAYOUT_ORDER, buildLayoutItems } from "./layout.js";
+import { computeCardLayout } from "./formats.js";
 
 const canvas = document.getElementById("card");
 const mainCtx = canvas.getContext("2d");
@@ -138,7 +139,9 @@ const state = {
   photos: [],
   upload: null,
   zoom: 1,
+  format: "classic",
   layout: {},
+  designLayouts: {},
 };
 
 /* ------------------------------------------------------------------ */
@@ -347,13 +350,6 @@ function crestAltDiffers(logo, logoAlt) {
   return Math.abs(logoBrightness(logo) - logoBrightness(logoAlt)) > 0.08;
 }
 
-/* ------------------------------------------------------------------ */
-/* Fixed card format: bottom panel, crests + score, scorers below      */
-/* ------------------------------------------------------------------ */
-const PANEL = { x: 60, w: 960, r: 30, padTop: 44, padBottom: 28, rowH: 140, gap: 30 };
-const CREST_BOX = 160;
-const CREST_INSET = 210;
-const SCORE_MAX_W = 480;
 const SCORE_WEIGHT = 800;
 
 function statusLabel(match) {
@@ -365,115 +361,8 @@ function statusLabel(match) {
   return String(match.statusLabel || "FULL TIME").toUpperCase();
 }
 
-function shortName(name) {
-  const clean = String(name || "")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .trim();
-  const parts = clean.split(/\s+/).filter(Boolean);
-  if (!parts.length) return "";
-  if (parts.length === 1) return parts[0].toUpperCase();
-  return `${parts[0][0].toUpperCase()}. ${parts.slice(1).join(" ").toUpperCase()}`;
-}
-
-function scorerRows(list) {
-  const rows = [];
-  for (const s of list || []) {
-    if (!s || !s.name) continue;
-    const base = shortName(s.name);
-    if (!base) continue;
-    const name = s.suffix ? `${base} (${s.suffix})` : base;
-    const mins = (s.minutes || []).filter(Boolean);
-    if (!mins.length) rows.push({ name, minute: "" });
-    else for (const minute of mins) rows.push({ name, minute });
-  }
-  return rows;
-}
-
-function scorersShown() {
-  if (!state.match || !state.showScorers || !state.scorers) return false;
-  const home = state.scorers.home || [];
-  const away = state.scorers.away || [];
-  return home.length > 0 || away.length > 0;
-}
-
-function fitScore(scoreStr) {
-  let size = 168;
-  ctx.font = `${SCORE_WEIGHT} ${size}px "Montserrat"`;
-  while (size > 96 && ctx.measureText(scoreStr).width > SCORE_MAX_W) {
-    size -= 4;
-    ctx.font = `${SCORE_WEIGHT} ${size}px "Montserrat"`;
-  }
-  if (scoreStr === "VS") size = Math.min(size, 150);
-  ctx.font = `${SCORE_WEIGHT} ${size}px "Montserrat"`;
-  return { size, width: ctx.measureText(scoreStr).width };
-}
-
-function fitScorers(home, away, fsStart) {
-  let fs = fsStart;
-  while (fs > 13) {
-    ctx.font = `600 ${fs}px "Montserrat"`;
-    let nameW = 0;
-    let minW = 0;
-    for (const r of home.concat(away)) {
-      nameW = Math.max(nameW, ctx.measureText(r.name).width);
-      minW = Math.max(minW, ctx.measureText(r.minute).width);
-    }
-    const avail = W / 2 - 18 - (180 + minW + 14);
-    if (nameW <= avail) break;
-    fs -= 1;
-  }
-  return fs;
-}
-
 function computeLayout() {
-  const m = state.match;
-  let scoreStr = "0 - 0";
-  if (m) {
-    scoreStr = m.homeScore != null && m.awayScore != null ? `${m.homeScore} - ${m.awayScore}` : "VS";
-  }
-  const label = statusLabel(m);
-  const homeRows = scorersShown() ? scorerRows(state.scorers.home) : [];
-  const awayRows = scorersShown() ? scorerRows(state.scorers.away) : [];
-  const rows = Math.max(homeRows.length, awayRows.length);
-
-  let lh = 44;
-  let fs = 22;
-  if (rows > 4) {
-    lh = Math.max(30, Math.floor(200 / rows));
-    fs = Math.max(15, Math.min(22, Math.round(lh * 0.55)));
-  }
-  if (rows) fs = fitScorers(homeRows, awayRows, fs);
-
-  const panelH =
-    PANEL.padTop + PANEL.rowH + (rows ? PANEL.gap + rows * lh : 0) + PANEL.padBottom;
-  const panel = { x: PANEL.x, y: H - panelH, w: PANEL.w, h: panelH, r: PANEL.r };
-  const rowCy = panel.y + PANEL.padTop + PANEL.rowH / 2;
-
-  const f = fitScore(scoreStr);
-  const score = {
-    str: scoreStr,
-    size: f.size,
-    width: f.width,
-    cx: W / 2,
-    baseline: rowCy + f.size * 0.35,
-  };
-  const badge = {
-    cy: rowCy,
-    box: CREST_BOX,
-    leftCx: CREST_INSET,
-    rightCx: W - CREST_INSET,
-  };
-  const scorers = rows
-    ? {
-        top: panel.y + PANEL.padTop + PANEL.rowH + PANEL.gap,
-        lh,
-        fs,
-        home: homeRows,
-        away: awayRows,
-      }
-    : null;
-  return { panel, score, badge, label, scorers };
+  return computeCardLayout({ ctx, state, W, H, label: statusLabel(state.match) });
 }
 
 function buildItems(layout) {
@@ -507,29 +396,55 @@ function withItemTransform(item, fn) {
   }
 }
 
-function drawPanel(panel) {
-  const { x, y, w, r } = panel;
-  const bottom = H;
-  ctx.save();
+function roundedRectPath(x, y, w, h, r) {
   ctx.beginPath();
-  ctx.moveTo(x, bottom);
-  ctx.lineTo(x, y + r);
-  ctx.arcTo(x, y, x + r, y, r);
+  ctx.moveTo(x + r, y);
   ctx.lineTo(x + w - r, y);
   ctx.arcTo(x + w, y, x + w, y + r, r);
-  ctx.lineTo(x + w, bottom);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.arcTo(x + w, y + h, x + w - r, y + h, r);
+  ctx.lineTo(x + r, y + h);
+  ctx.arcTo(x, y + h, x, y + h - r, r);
+  ctx.lineTo(x, y + r);
+  ctx.arcTo(x, y, x + r, y, r);
   ctx.closePath();
+}
+
+function panelPath(panel, forStroke) {
+  const { x, y, w, h, r, corners } = panel;
+  if (corners === "all") {
+    roundedRectPath(x, y, w, h, r);
+    return;
+  }
+  ctx.beginPath();
+  if (corners === "top") {
+    ctx.moveTo(x, y + h);
+    ctx.lineTo(x, y + r);
+    ctx.arcTo(x, y, x + r, y, r);
+    ctx.lineTo(x + w - r, y);
+    ctx.arcTo(x + w, y, x + w, y + r, r);
+    ctx.lineTo(x + w, y + h);
+  } else {
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + w, y);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.arcTo(x + w, y + h, x + w - r, y + h, r);
+    ctx.lineTo(x + r, y + h);
+    ctx.arcTo(x, y + h, x, y + h - r, r);
+    ctx.lineTo(x, y);
+  }
+  if (!forStroke) ctx.closePath();
+}
+
+function drawPanel(panel) {
+  if (!panel) return;
+  ctx.save();
+  panelPath(panel, false);
   ctx.fillStyle = "rgba(0,0,0,0.44)";
   ctx.fill();
   ctx.strokeStyle = "rgba(255,255,255,0.92)";
   ctx.lineWidth = 2.5;
-  ctx.beginPath();
-  ctx.moveTo(x, bottom);
-  ctx.lineTo(x, y + r);
-  ctx.arcTo(x, y, x + r, y, r);
-  ctx.lineTo(x + w - r, y);
-  ctx.arcTo(x + w, y, x + w, y + r, r);
-  ctx.lineTo(x + w, bottom);
+  panelPath(panel, true);
   ctx.stroke();
   ctx.restore();
 }
@@ -538,20 +453,45 @@ function drawCrests(badge, items) {
   if (!state.match || !badge) return;
   const homeCrest = crestFor(state.logos.home, state.logosAlt.home, state.crestMode);
   const awayCrest = crestFor(state.logos.away, state.logosAlt.away, state.crestMode);
-  withItemTransform(items?.home, () => drawCrest(homeCrest, badge.leftCx, badge.cy, badge.box));
-  withItemTransform(items?.away, () => drawCrest(awayCrest, badge.rightCx, badge.cy, badge.box));
+  withItemTransform(items?.home, () => drawCrest(homeCrest, badge.home.cx, badge.home.cy, badge.box));
+  withItemTransform(items?.away, () => drawCrest(awayCrest, badge.away.cx, badge.away.cy, badge.box));
 }
 
-function drawScore(score) {
-  if (!score) return;
+function drawNumber(str, cx, baseline, size) {
+  if (!str) return;
   ctx.save();
   ctx.textAlign = "center";
   ctx.textBaseline = "alphabetic";
   ctx.fillStyle = "#ffffff";
   setShadow("rgba(0,0,0,0.5)", 30, 8);
-  ctx.font = `${SCORE_WEIGHT} ${score.size}px "Montserrat"`;
-  ctx.fillText(score.str, score.cx, score.baseline);
+  ctx.font = `${SCORE_WEIGHT} ${size}px "Montserrat"`;
+  ctx.fillText(str, cx, baseline);
   ctx.restore();
+}
+
+function drawScoreDash(d) {
+  if (!d) return;
+  ctx.save();
+  setShadow("rgba(0,0,0,0.45)", 16, 4);
+  ctx.fillStyle = "rgba(255,255,255,0.96)";
+  roundedRectPath(d.x - d.w / 2, d.y - d.h / 2, d.w, d.h, d.h / 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawScore(score) {
+  if (!score) return;
+  if (score.kind === "split") {
+    if (score.vs) {
+      drawNumber(score.vs.str, score.vs.cx, score.vs.baseline, score.vs.size);
+      return;
+    }
+    drawNumber(score.home.str, score.home.cx, score.home.baseline, score.home.size);
+    drawScoreDash(score.dash);
+    drawNumber(score.away.str, score.away.cx, score.away.baseline, score.away.size);
+    return;
+  }
+  drawNumber(score.str, score.cx, score.baseline, score.size);
 }
 
 function drawTrackedCenter(text, cx, y, tracking, font, fill) {
@@ -571,11 +511,11 @@ function drawTrackedCenter(text, cx, y, tracking, font, fill) {
   ctx.restore();
 }
 
-function drawLabel(text, panel) {
-  if (!text || !panel) return;
+function drawLabel(lbl) {
+  if (!lbl || !lbl.text) return;
   ctx.save();
   setShadow("rgba(0,0,0,0.55)", 14, 3);
-  drawTrackedCenter(text, W / 2, panel.y + 38, 7, '600 22px "Montserrat"', "rgba(255,255,255,0.94)");
+  drawTrackedCenter(lbl.text, lbl.cx, lbl.baseline, lbl.tracking, lbl.font, "rgba(255,255,255,0.94)");
   ctx.restore();
 }
 
@@ -634,14 +574,9 @@ function drawBall(cx, cy, r) {
 
 function drawScorers(sc) {
   if (!sc) return;
-  const { top, lh, fs, home, away } = sc;
+  const { top, lh, fs, home, away, bounds } = sc;
   const iconR = Math.max(8, fs * 0.42);
-  const leftIconX = 154;
-  const rightIconX = W - 154;
-  const leftMinX = 180;
-  const rightMinX = W - 180;
-  const leftNameX = W / 2 - 18;
-  const rightNameX = W / 2 + 18;
+  const { leftIconX, leftMinX, leftNameX, rightNameX, rightMinX, rightIconX } = bounds;
   ctx.save();
   ctx.textBaseline = "alphabetic";
   setShadow("rgba(0,0,0,0.55)", 10, 2);
@@ -675,8 +610,9 @@ function drawScorers(sc) {
   ctx.restore();
 }
 
-function drawWatermark() {
+function drawWatermark(pos) {
   if (state.premium) return;
+  const { x: startX = 56, y = 66 } = pos || {};
   ctx.save();
   ctx.font = '600 16px "Montserrat"';
   ctx.textAlign = "left";
@@ -684,8 +620,7 @@ function drawWatermark() {
   ctx.fillStyle = "rgba(255,255,255,0.6)";
   setShadow("rgba(0,0,0,0.5)", 12, 2);
   const tracking = 2.4;
-  let x = 56;
-  const y = 66;
+  let x = startX;
   for (const ch of [...WATERMARK]) {
     ctx.fillText(ch, x, y);
     x += ctx.measureText(ch).width + tracking;
@@ -708,13 +643,16 @@ function drawCard() {
   drawOverlays();
   const layout = computeLayout();
   const items = buildItems(layout);
+  // New formats keep their panel borders crisp; Classic keeps the old fade order.
+  const fadeEarly = layout.format !== "classic";
+  if (fadeEarly) drawEdgeFade();
   drawPanel(layout.panel);
   drawCrests(layout.badge, items);
   withItemTransform(items.score, () => drawScore(layout.score));
   withItemTransform(items.scorers, () => drawScorers(layout.scorers));
-  withItemTransform(items.label, () => drawLabel(layout.label, layout.panel));
-  drawEdgeFade();
-  drawWatermark();
+  withItemTransform(items.label, () => drawLabel(layout.label));
+  if (!fadeEarly) drawEdgeFade();
+  drawWatermark(layout.watermark);
 }
 
 let afterRender = null;

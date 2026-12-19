@@ -84,18 +84,21 @@ export function buildLayoutItems({ state, W, H, ctx, layout, home, away }) {
   const on = state.premium === true;
   const hs = crestDrawSize(home, layout.badge.box);
   const as = crestDrawSize(away, layout.badge.box);
-  const rowCy = layout.score.baseline - layout.score.size * 0.35;
-  const labelCy = layout.panel.y + 38 - 8;
-  const labelW = Math.max(40, measureTracked(ctx, layout.label, 7, '600 22px "Montserrat"'));
+  const lbl = layout.label;
+  const labelCy = lbl.baseline - 8;
+  const labelW = Math.max(40, measureTracked(ctx, lbl.text, lbl.tracking, lbl.font));
   const sc = layout.scorers;
   const scCount = sc ? Math.max(1, Math.max(sc.home.length, sc.away.length)) : 1;
   const scH = sc ? scCount * sc.lh : 44;
-  const scCy = sc ? sc.top + scH / 2 : layout.panel.y + 50;
+  const scCy = sc ? sc.top + scH / 2 : layout.score.item.cy;
+  const scCx = sc ? sc.item.cx : W / 2;
+  const scW = sc ? sc.item.w : W - 280;
+  const sItem = layout.score.item;
   return {
-    home: makeLayoutItem(state, W, H, "home", layout.badge.leftCx, layout.badge.cy, hs.w, hs.h, on),
-    away: makeLayoutItem(state, W, H, "away", layout.badge.rightCx, layout.badge.cy, as.w, as.h, on),
-    label: makeLayoutItem(state, W, H, "label", W / 2, labelCy, labelW, 22, on),
-    score: makeLayoutItem(state, W, H, "score", layout.score.cx, rowCy, layout.score.width, layout.score.size * 0.72, on),
-    scorers: makeLayoutItem(state, W, H, "scorers", W / 2, scCy, W - 280, scH, on, Boolean(sc)),
+    home: makeLayoutItem(state, W, H, "home", layout.badge.home.cx, layout.badge.home.cy, hs.w, hs.h, on),
+    away: makeLayoutItem(state, W, H, "away", layout.badge.away.cx, layout.badge.away.cy, as.w, as.h, on),
+    label: makeLayoutItem(state, W, H, "label", lbl.cx, labelCy, labelW, 22, on),
+    score: makeLayoutItem(state, W, H, "score", sItem.cx, sItem.cy, sItem.w, sItem.h, on),
+    scorers: makeLayoutItem(state, W, H, "scorers", scCx, scCy, scW, scH, on, Boolean(sc)),
   };
 }

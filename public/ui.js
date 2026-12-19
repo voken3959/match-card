@@ -2,6 +2,7 @@ import { canvas, els, state, FONTS_READY, loadImageSafe, fmtDateTime, shortDate,
   W, H, getLayoutItems, setAfterRender, render, renderTo } from "./app.js";
 import { initAuth } from "./auth-ui.js";
 import { initLayoutEditor } from "./layout-ui.js";
+import { initDesignPicker } from "./design-ui.js";
 import { enhancePhoto, makeCanvas } from "./photo.js";
 import { createBgUI } from "./bg-ui.js";
 import { cardMade, cardDownloaded } from "./fx.js";
@@ -334,9 +335,11 @@ async function init() {
   buildSamples();
   bindEvents();
   const syncLayoutUI = initLayoutEditor({ canvas, state, W, H, getLayoutItems, render });
+  const syncDesignUI = initDesignPicker({ state, render });
   limits.bind();
   setAfterRender(() => {
     syncLayoutUI();
+    syncDesignUI();
     limits.sync();
   });
   initAuth({ els, state, render, setStatus });

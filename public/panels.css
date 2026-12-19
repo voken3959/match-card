@@ -220,6 +220,126 @@
 .layout-bar .hint { flex: 1 1 160px; min-width: 0; color: var(--muted); font-size: 12.5px; line-height: 1.35; }
 .layout-actions { display: flex; align-items: center; gap: 6px; flex: none; }
 .layout-actions [hidden] { display: none; }
+
+/* ---------- card design picker ---------- */
+.format-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 10px;
+  background: rgba(23, 32, 27, 0.84);
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  padding: 6px 8px 6px 14px;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.34);
+}
+.format-bar[hidden] { display: none; }
+.format-premium {
+  flex: 1 0 100%;
+  text-align: center;
+  font-family: "Montserrat", sans-serif;
+  font-weight: 600;
+  font-size: 9.5px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+.format-premium[hidden] { display: none; }
+.format-label {
+  flex: none;
+  font-family: "Montserrat", sans-serif;
+  font-weight: 600;
+  font-size: 10.5px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+.format-opts {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+}
+.fmt-btn {
+  appearance: none;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 6px 4px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  color: var(--muted);
+  font-family: "Montserrat", sans-serif;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: background-color 0.18s, color 0.18s, border-color 0.18s, opacity 0.18s;
+}
+.fmt-btn:hover { background: rgba(255, 246, 230, 0.07); color: var(--ink); }
+.fmt-btn.active {
+  background: #2b372f;
+  border-color: rgba(245, 237, 221, 0.10);
+  color: var(--ink);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35), inset 0 0 0 1px rgba(245, 237, 221, 0.06);
+}
+.fmt-btn.locked { opacity: 0.8; }
+.fmt-btn.locked:hover { opacity: 1; }
+.fmt-lock {
+  display: none;
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 8px;
+  height: 6px;
+  border-radius: 2px;
+  background: var(--gold);
+}
+.fmt-lock::before {
+  content: "";
+  position: absolute;
+  left: 1.5px;
+  top: -4px;
+  width: 5px;
+  height: 4px;
+  border: 1.5px solid var(--gold);
+  border-bottom: 0;
+  border-radius: 4px 4px 0 0;
+}
+.fmt-btn.locked .fmt-lock { display: block; }
+.fmt-glyph {
+  position: relative;
+  flex: none;
+  width: 16px;
+  height: 20px;
+  border-radius: 4px;
+  border: 1px solid rgba(245, 237, 221, 0.34);
+  background: rgba(8, 14, 11, 0.55);
+  overflow: hidden;
+}
+.fmt-glyph::after {
+  content: "";
+  position: absolute;
+  background: currentColor;
+  opacity: 0.86;
+}
+.fmt-btn[data-fmt="classic"] .fmt-glyph::after { left: 2px; right: 2px; bottom: 0; height: 8px; border-radius: 2px 2px 0 0; }
+.fmt-btn[data-fmt="banner"] .fmt-glyph::after { left: 2px; right: 2px; top: 0; height: 8px; border-radius: 0 0 2px 2px; }
+.fmt-btn[data-fmt="poster"] .fmt-glyph::after { left: 2px; right: 2px; bottom: 0; height: 10px; border-radius: 2px 2px 0 0; }
+.fmt-btn[data-fmt="float"] .fmt-glyph::after { left: 2px; right: 2px; top: 6px; height: 8px; border-radius: 2px; }
+.fmt-btn[data-fmt="sidebar"] .fmt-glyph::after { top: 0; right: 0; bottom: 0; width: 8px; border-radius: 2px 0 0 2px; }
+.fmt-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .canvas-wrap {
   position: relative;
   width: 100%;
@@ -348,6 +468,11 @@
 }
 @media (max-width: 520px) {
   body { font-size: 15px; }
+  .format-bar { padding: 6px; }
+  .format-label { display: none; }
+  .fmt-btn { flex-direction: column; gap: 3px; padding: 5px 2px 4px; font-size: 10px; min-height: 44px; }
+  .fmt-glyph { width: 14px; height: 18px; }
+  .fmt-lock { top: 3px; right: 3px; }
   .masthead-top { align-items: flex-start; }
   .brand h1 { font-size: 36px; }
   .tagline { font-size: 14px; margin-top: 10px; }
@@ -373,4 +498,5 @@
   .auth-links { align-items: center; }
   .link-btn { min-height: 36px; display: inline-flex; align-items: center; padding: 6px 0; }
   .auth-input { min-height: 44px; }
+  .fmt-btn { min-height: 40px; }
 }
