@@ -274,12 +274,56 @@ function drawPanel(panel) {
   ctx.restore();
 }
 
+// Full Time design: purple sheet with a slanted top edge across the bottom.
+function drawWave(wave) {
+  if (!wave) return;
+  const { topLeft, topRight } = wave;
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(0, topLeft);
+  ctx.lineTo(W, topRight);
+  ctx.lineTo(W, H);
+  ctx.lineTo(0, H);
+  ctx.closePath();
+  const g = ctx.createLinearGradient(0, Math.min(topLeft, topRight), 0, H);
+  g.addColorStop(0, "rgba(112, 94, 196, 0.78)");
+  g.addColorStop(0.3, "rgba(70, 54, 148, 0.92)");
+  g.addColorStop(0.68, "rgba(42, 29, 102, 0.96)");
+  g.addColorStop(1, "rgba(21, 13, 56, 0.98)");
+  ctx.fillStyle = g;
+  ctx.fill();
+  // Soft light violet sheen over the right side of the sheet.
+  ctx.clip();
+  const sheen = ctx.createLinearGradient(W * 0.42, topRight, W, H * 0.92);
+  sheen.addColorStop(0, "rgba(176, 160, 250, 0.34)");
+  sheen.addColorStop(0.5, "rgba(176, 160, 250, 0.08)");
+  sheen.addColorStop(1, "rgba(176, 160, 250, 0)");
+  ctx.fillStyle = sheen;
+  ctx.fillRect(0, 0, W, H);
+  ctx.restore();
+}
+
+function drawCrestTile(cx, cy, tile, fill) {
+  ctx.save();
+  setShadow("rgba(0,0,0,0.30)", 18, 6);
+  ctx.fillStyle = fill;
+  roundedRectPath(cx - tile.w / 2, cy - tile.h / 2, tile.w, tile.h, tile.r);
+  ctx.fill();
+  ctx.restore();
+}
+
 function drawCrests(badge, items) {
   if (!state.match || !badge) return;
   const homeCrest = crestFor(state.logos.home, state.logosAlt.home, state.crestMode);
   const awayCrest = crestFor(state.logos.away, state.logosAlt.away, state.crestMode);
-  withItemTransform(items?.home, () => drawCrest(homeCrest, badge.home.cx, badge.home.cy, badge.box));
-  withItemTransform(items?.away, () => drawCrest(awayCrest, badge.away.cx, badge.away.cy, badge.box));
+  withItemTransform(items?.home, () => {
+    if (badge.tiles) drawCrestTile(badge.home.cx, badge.home.cy, badge.tiles, badge.tiles.home);
+    drawCrest(homeCrest, badge.home.cx, badge.home.cy, badge.box);
+  });
+  withItemTransform(items?.away, () => {
+    if (badge.tiles) drawCrestTile(badge.away.cx, badge.away.cy, badge.tiles, badge.tiles.away);
+    drawCrest(awayCrest, badge.away.cx, badge.away.cy, badge.box);
+  });
 }
 
 function drawNumber(str, cx, baseline, size) {
@@ -340,20 +384,29 @@ function drawLabel(lbl) {
   if (!lbl || !lbl.text) return;
   ctx.save();
   setShadow("rgba(0,0,0,0.55)", 14, 3);
-  drawTrackedCenter(lbl.text, lbl.cx, lbl.baseline, lbl.tracking, lbl.font, "rgba(255,255,255,0.94)");
+  const lines = Array.isArray(lbl.lines) && lbl.lines.length ? lbl.lines : [lbl.text];
+  const fill = lbl.fill || "rgba(255,255,255,0.94)";
+  for (let i = 0; i < lines.length; i++) {
+    drawTrackedCenter(lines[i], lbl.cx, lbl.baseline + i * (lbl.lineH || 0), lbl.tracking, lbl.font, fill);
+  }
   ctx.restore();
 }
 
 function drawLeagueLogo(item) {
   const img = state.leagueLogo;
   if (!item || !img || !img.naturalWidth) return;
-  const r = Math.min(item.maxW / img.naturalWidth, item.maxH / img.naturalHeight);
-  const w = img.naturalWidth * r;
-  const h = img.naturalHeight * r;
+  // The layout can name a source rectangle (Full Time draws only the visible part).
+  const sx = item.crop ? item.crop.sx : 0;
+  const sy = item.crop ? item.crop.sy : 0;
+  const sw = item.crop ? item.crop.sw : img.naturalWidth;
+  const sh = item.crop ? item.crop.sh : img.naturalHeight;
+  const r = Math.min(item.maxW / sw, item.maxH / sh);
+  const w = sw * r;
+  const h = sh * r;
   ctx.save();
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = "high";
-  ctx.drawImage(img, item.cx - w / 2, item.cy - h / 2, w, h);
+  ctx.drawImage(img, sx, sy, sw, sh, item.cx - w / 2, item.cy - h / 2, w, h);
   ctx.restore();
 }
 
@@ -427,6 +480,19 @@ function drawScorers(sc) {
   ctx.restore();
 }
 
+function drawTeams(teams) {
+  if (!teams) return;
+  ctx.save();
+  setShadow("rgba(0,0,0,0.45)", 10, 2);
+  if (teams.home) {
+    drawTrackedCenter(teams.home.text, teams.home.x, teams.baseline, teams.tracking, teams.font, teams.fill);
+  }
+  if (teams.away) {
+    drawTrackedCenter(teams.away.text, teams.away.x, teams.baseline, teams.tracking, teams.font, teams.fill);
+  }
+  ctx.restore();
+}
+
 function drawWatermark(pos) {
   if (state.premium) return;
   const { x: startX = 56, y = 66 } = pos || {};
@@ -467,12 +533,14 @@ function drawCard() {
   // New formats keep their panel borders crisp; Classic keeps the old fade order.
   const fadeEarly = layout.format !== "classic";
   if (fadeEarly) drawEdgeFade();
-  drawPanel(layout.panel);
+  if (layout.wave) drawWave(layout.wave);
+  else drawPanel(layout.panel);
   drawCrests(layout.badge, items);
   withItemTransform(items.score, () => drawScore(layout.score));
   withItemTransform(items.scorers, () => drawScorers(layout.scorers));
   withItemTransform(items.label, () => drawLabel(layout.label));
   drawLeagueLogo(layout.league);
+  drawTeams(layout.teams);
   if (!fadeEarly) drawEdgeFade();
   drawWatermark(layout.watermark);
 }
