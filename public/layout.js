@@ -68,6 +68,8 @@ function makeLayoutItem(state, W, H, id, baseCx, baseCy, baseW, baseH, customAll
     cy,
     baseCx,
     baseCy,
+    baseW,
+    baseH,
     s,
     minS,
     maxS,
@@ -82,11 +84,16 @@ function makeLayoutItem(state, W, H, id, baseCx, baseCy, baseW, baseH, customAll
 
 export function buildLayoutItems({ state, W, H, ctx, layout, home, away }) {
   const on = state.premium === true;
-  const hs = crestDrawSize(home, layout.badge.box);
-  const as = crestDrawSize(away, layout.badge.box);
+  // Designs that draw a crest tile (Full Time) use the tile size for the box.
+  const crestBox = layout.badge.tiles ? layout.badge.tiles.w : layout.badge.box;
+  const hs = crestDrawSize(home, crestBox);
+  const as = crestDrawSize(away, crestBox);
   const lbl = layout.label;
-  const labelCy = lbl.baseline - 8;
-  const labelW = Math.max(40, measureTracked(ctx, lbl.text, lbl.tracking, lbl.font));
+  const labelLines = Array.isArray(lbl.lines) && lbl.lines.length ? lbl.lines : [lbl.text];
+  const labelLineH = lbl.lineH || 0;
+  const labelCy = lbl.baseline + ((labelLines.length - 1) * labelLineH) / 2 - 8;
+  const labelW = Math.max(40, ...labelLines.map((ln) => measureTracked(ctx, ln, lbl.tracking, lbl.font)));
+  const labelH = Math.max(22, (labelLines.length - 1) * labelLineH + 22);
   const sc = layout.scorers;
   const scRows = sc ? Math.max(1, sc.rows || Math.max(sc.home?.length || 0, sc.away?.length || 0)) : 1;
   const scH = sc ? scRows * sc.lh : 44;
@@ -97,7 +104,7 @@ export function buildLayoutItems({ state, W, H, ctx, layout, home, away }) {
   return {
     home: makeLayoutItem(state, W, H, "home", layout.badge.home.cx, layout.badge.home.cy, hs.w, hs.h, on),
     away: makeLayoutItem(state, W, H, "away", layout.badge.away.cx, layout.badge.away.cy, as.w, as.h, on),
-    label: makeLayoutItem(state, W, H, "label", lbl.cx, labelCy, labelW, 22, on),
+    label: makeLayoutItem(state, W, H, "label", lbl.cx, labelCy, labelW, labelH, on),
     score: makeLayoutItem(state, W, H, "score", sItem.cx, sItem.cy, sItem.w, sItem.h, on),
     scorers: makeLayoutItem(state, W, H, "scorers", scCx, scCy, scW, scH, on, Boolean(sc)),
   };
