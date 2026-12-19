@@ -158,8 +158,8 @@ async function selectMatch(i) {
   updateDownload();
   render();
   const m = state.match;
-  const scorersReq = m.leagueSlug
-    ? fetch(`/api/scorers?event=${encodeURIComponent(m.id)}&league=${encodeURIComponent(m.leagueSlug)}`)
+  const scorersReq = m.id
+    ? fetch(`/api/scorers?event=${encodeURIComponent(m.id)}`)
         .then((r) => (r.ok ? r.json() : null))
         .catch(() => null)
     : Promise.resolve(null);
