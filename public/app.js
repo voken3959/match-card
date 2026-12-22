@@ -962,6 +962,50 @@ function drawScorebarScorers(sc) {
   ctx.restore();
 }
 
+function drawHeadlineScorers(sc) {
+  const { top, lh, fs, home, away, color, timeColor, barColor, font, homeRight, awayLeft, gap, barW, barH } = sc;
+  ctx.save();
+  ctx.textBaseline = "alphabetic";
+  setShadow("rgba(0,0,0,0.55)", 10, 2);
+  const count = Math.max(home.length, away.length);
+  ctx.font = `700 ${fs}px ${font}`;
+  ctx.textAlign = "left";
+  for (let i = 0; i < count; i++) {
+    const cy = top + (i + 0.5) * lh;
+    const base = cy + fs * 0.35;
+    const h = home[i];
+    const a = away[i];
+    // Home: minute, thin bar, compact name. Right edge lines up toward the centre.
+    if (h) {
+      const timeW = ctx.measureText(h.timeLabel).width;
+      const nameW = ctx.measureText(h.compact).width;
+      let x = homeRight - (timeW + gap + barW + gap + nameW);
+      ctx.fillStyle = timeColor;
+      ctx.fillText(h.timeLabel, x, base);
+      x += timeW + gap;
+      ctx.fillStyle = barColor;
+      ctx.fillRect(x, cy - barH / 2, barW, barH);
+      x += barW + gap;
+      ctx.fillStyle = color;
+      ctx.fillText(h.compact, x, base);
+    }
+    // Away: compact name, thin bar, minute. Left edge lines up beside the centre.
+    if (a) {
+      const nameW = ctx.measureText(a.compact).width;
+      let x = awayLeft;
+      ctx.fillStyle = color;
+      ctx.fillText(a.compact, x, base);
+      x += nameW + gap;
+      ctx.fillStyle = barColor;
+      ctx.fillRect(x, cy - barH / 2, barW, barH);
+      x += barW + gap;
+      ctx.fillStyle = timeColor;
+      ctx.fillText(a.timeLabel, x, base);
+    }
+  }
+  ctx.restore();
+}
+
 function drawCrestlineScorers(sc) {
   const { top, lh, fs, home, away, color, timeColor, font, leftLimit, rightLimit, gap } = sc;
   ctx.save();
@@ -1003,6 +1047,7 @@ function drawCrestlineScorers(sc) {
 
 function drawScorers(sc) {
   if (!sc) return;
+  if (sc.variant === "headline") return drawHeadlineScorers(sc);
   if (sc.variant === "matchday") return drawMatchdayScorers(sc);
   if (sc.variant === "golazo") return drawGolazoScorers(sc);
   if (sc.variant === "glasshouse") return drawGlasshouseScorers(sc);
@@ -1079,7 +1124,7 @@ function drawWatermark(pos) {
   ctx.restore();
 }
 
-// Panels, washes and glass behind the five reference designs.
+// Panels, washes and glass behind the reference designs.
 function drawCustomBackdrop(layout) {
   const format = layout.format;
   const c = customization(format);
@@ -1088,6 +1133,41 @@ function drawCustomBackdrop(layout) {
   const opacityK = opacity / def.panelOpacity;
   const clampA = (a) => Math.max(0, Math.min(1, a * opacityK));
   const panelCustom = c.panelColor !== def.panelColor;
+
+  if (format === "headline") {
+    const t = layout.theme;
+    const strength = Math.max(0.1, Math.min(1, opacity / def.panelOpacity));
+    const cap = (v) => Math.max(0, Math.min(1, v * strength));
+    const baseColor = c.panelColor || "#05080f";
+    const top = H * 0.44;
+    const g = ctx.createLinearGradient(0, top, 0, H);
+    g.addColorStop(0, colorWithAlpha(baseColor, 0));
+    g.addColorStop(0.26, colorWithAlpha(baseColor, cap(0.3)));
+    g.addColorStop(0.44, colorWithAlpha(baseColor, cap(0.72)));
+    g.addColorStop(0.6, colorWithAlpha(baseColor, cap(0.86)));
+    g.addColorStop(0.76, colorWithAlpha(baseColor, cap(0.94)));
+    g.addColorStop(0.9, colorWithAlpha(baseColor, cap(0.975)));
+    g.addColorStop(1, colorWithAlpha(baseColor, cap(0.985)));
+    ctx.fillStyle = g;
+    ctx.fillRect(0, top, W, H - top);
+    // Divider lines sit above the lower shade; the top line breaks for the league logo.
+    ctx.save();
+    setShadow("rgba(0,0,0,0.4)", 12, 3);
+    ctx.strokeStyle = colorWithAlpha(t.accent, 0.96);
+    ctx.lineCap = "butt";
+    for (const line of Array.isArray(layout.lines) ? layout.lines : []) {
+      ctx.lineWidth = line.width || 5;
+      for (const [x1, x2] of line.segments || []) {
+        if (x2 - x1 < 2) continue;
+        ctx.beginPath();
+        ctx.moveTo(x1, line.y);
+        ctx.lineTo(x2, line.y);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+    return;
+  }
 
   if (format === "matchday") {
     const t = layout.theme;

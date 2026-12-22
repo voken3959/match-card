@@ -23,6 +23,15 @@ export const DEFAULT_CUSTOMIZATION = BASE_DEFAULTS;
 // colours, so opening its controls shows the real starting look.
 export const FORMAT_DEFAULTS = Object.freeze({
   classic: BASE_DEFAULTS,
+  headline: Object.freeze({
+    ...BASE_DEFAULTS,
+    backgroundColor: "#05080f",
+    panelColor: "#05080f",
+    accentColor: "#2388ff",
+    secondaryColor: "#2388ff",
+    textColor: "#ffffff",
+    panelOpacity: 0.9,
+  }),
   fulltime: Object.freeze({
     ...BASE_DEFAULTS,
     backgroundColor: "#160f2e",
@@ -114,6 +123,21 @@ export const FORMAT_STYLE = Object.freeze({
     toggles: [],
     ranges: [
       { key: "panelOpacity", label: "Panel strength", min: 10, max: 100, hint: "Shade strength of the score panel." },
+      { key: "overlay", label: "Photo shade", min: 0, max: 60, hint: "Add contrast over the background photo." },
+    ],
+  },
+  headline: {
+    title: "Tune the headline",
+    description: "Set the divider lines, lower shade and text for Headline.",
+    colors: [
+      { key: "backgroundColor", label: "Background", hint: "Base design colour" },
+      { key: "panelColor", label: "Lower shade", hint: "Dark fade behind the score and scorers" },
+      { key: "accentColor", label: "Divider lines", hint: "Lines above and below the score" },
+      { key: "textColor", label: "Text", hint: "Score, names and minutes" },
+    ],
+    toggles: [],
+    ranges: [
+      { key: "panelOpacity", label: "Shade strength", min: 10, max: 100, hint: "Strength of the lower fade over the photo." },
       { key: "overlay", label: "Photo shade", min: 0, max: 60, hint: "Add contrast over the background photo." },
     ],
   },
@@ -257,6 +281,12 @@ export const FORMAT_PRESETS = Object.freeze({
     { id: "pitch", label: "Pitch", values: { backgroundColor: "#0b2118", panelColor: "#103b2b", accentColor: "#a5e5ad", textColor: "#f0fff2" } },
     { id: "floodlight", label: "Floodlight", values: { backgroundColor: "#21152a", panelColor: "#402339", accentColor: "#ffc27d", textColor: "#fff5e8" } },
   ],
+  headline: [
+    { id: "original", label: "Blue", values: {} },
+    { id: "emerald", label: "Emerald", values: { backgroundColor: "#04100d", panelColor: "#04100d", accentColor: "#1fcf91" } },
+    { id: "ruby", label: "Ruby", values: { backgroundColor: "#12060a", panelColor: "#12060a", accentColor: "#ff4656" } },
+    { id: "gold", label: "Gold", values: { backgroundColor: "#100d05", panelColor: "#100d05", accentColor: "#f5b83d" } },
+  ],
   fulltime: [
     { id: "original", label: "Original", values: {} },
     { id: "midnight", label: "Midnight", values: { backgroundColor: "#0c1024", panelColor: "#263a85", accentColor: "#91b4ff", textColor: "#f5f8ff" } },
@@ -336,11 +366,20 @@ export function normalizeCustomization(value, format = "classic") {
   return result;
 }
 
-// Every design keeps its own saved look. Free users always get the Classic
-// defaults, while gallery previews use each design's saved look or defaults.
+// The single list of free designs. Formats derive their premium flag from it.
+const FREE_FORMAT_IDS = new Set(["classic", "headline"]);
+
+export function isFreeFormatId(id) {
+  return FREE_FORMAT_IDS.has(id);
+}
+
+// Every design keeps its own saved look. Free users get the defaults of the
+// free designs, while gallery previews use each design's saved look or defaults.
 export function getCustomization(state, format) {
   const fmt = typeof format === "string" && format ? format : (state?.format || "classic");
-  if (state?.premium !== true) return normalizeCustomization(null, "classic");
+  if (state?.premium !== true) {
+    return normalizeCustomization(null, FREE_FORMAT_IDS.has(fmt) ? fmt : "classic");
+  }
   const source = state.designCustomizations && typeof state.designCustomizations === "object"
     ? state.designCustomizations[fmt]
     : null;

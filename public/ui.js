@@ -199,7 +199,7 @@ async function selectMatch(i) {
 }
 
 let resolveSeq = 0;
-async function resolve(raw) {
+async function resolve(raw, { restoreSaved = false } = {}) {
   const query = String(raw || "").trim();
   if (!query) {
     setStatus("error", "Paste a match link, or type two team names with vs between them.");
@@ -226,9 +226,21 @@ async function resolve(raw) {
       return;
     }
     state.matches = matches;
-    await selectMatch(0);
+    // A saved design for this match reopens on a reload of its ?q= link,
+    // instead of being overwritten by a fresh Classic card.
+    let restored = false;
+    if (restoreSaved) {
+      const saved = await findSavedRecord(matches[0]);
+      if (seq !== resolveSeq) return;
+      if (saved) {
+        await restoreRecord(saved);
+        if (seq !== resolveSeq) return;
+        restored = Boolean(state.match);
+      }
+    }
+    if (!restored) await selectMatch(0);
     if (seq !== resolveSeq) return;
-    setStatus("ok", "Match found. Design ready.");
+    setStatus("ok", restored ? "Match found. Design restored." : "Match found. Design ready.");
     scrollPreviewIntoView();
     const url = new URL(location.href);
     url.searchParams.set("q", query);
@@ -405,17 +417,7 @@ async function saveCurrent() {
   try {
     if (activeRecordId == null && state.match) {
       const list = await historyStore.list();
-      const mid = state.match.id != null ? String(state.match.id) : "";
-      const same = list.find((r) => {
-        if (!r || !r.match) return false;
-        if (mid) return String(r.match.id) === mid;
-        return (
-          r.match.home && r.match.away && state.match.home && state.match.away &&
-          String(r.match.home.id) === String(state.match.home.id) &&
-          String(r.match.away.id) === String(state.match.away.id) &&
-          String(r.match.kickoff || "") === String(state.match.kickoff || "")
-        );
-      });
+      const same = list.find((r) => recordMatches(r.match, state.match));
       if (same && token === recordToken) activeRecordId = same.id;
     }
     if (token !== recordToken) return;
@@ -431,6 +433,27 @@ async function saveCurrent() {
       saveAgain = false;
       scheduleSave();
     }
+  }
+}
+
+function recordMatches(saved, match) {
+  if (!saved || !match || !saved.home || !saved.away || !match.home || !match.away) return false;
+  const mid = match.id != null ? String(match.id) : "";
+  if (mid) return String(saved.id) === mid;
+  return (
+    String(saved.home.id) === String(match.home.id) &&
+    String(saved.away.id) === String(match.away.id) &&
+    String(saved.kickoff || "") === String(match.kickoff || "")
+  );
+}
+
+async function findSavedRecord(match) {
+  if (!historyStore || !match) return null;
+  try {
+    const list = await historyStore.list();
+    return list.find((rec) => recordMatches(rec.match, match)) || null;
+  } catch {
+    return null;
   }
 }
 
@@ -697,7 +720,7 @@ async function init() {
   const q = new URLSearchParams(location.search).get("q");
   if (q) {
     els.q.value = q;
-    resolve(q);
+    resolve(q, { restoreSaved: true });
   }
 }
 init();

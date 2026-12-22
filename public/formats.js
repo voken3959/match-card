@@ -1,25 +1,28 @@
 /* Match designs: geometry and appearance variants for score graphics. */
 import {
   DEFAULT_CUSTOMIZATION, colorWithAlpha, getCustomization, fontFamilyFor,
-  defaultsForFormat, shadeColor, mixColor, luminance,
+  defaultsForFormat, shadeColor, mixColor, luminance, isFreeFormatId,
 } from "./customization.js";
 
-export const FORMATS = [
-  { id: "classic", name: "Classic", hint: "Classic: score panel at the bottom", premium: false },
-  { id: "fulltime", name: "Full Time", hint: "Full Time: big score over a purple wave", premium: true },
-  { id: "split", name: "Split Score", hint: "Split Score: home and away colours frame the score", premium: true },
-  { id: "derby", name: "Derby", hint: "Derby: a dramatic two-colour rivalry wave", premium: true },
-  { id: "matchday", name: "Matchday", hint: "Matchday: bold score between framed crests on the winner's colour glow", premium: true },
-  { id: "golazo", name: "Golazo", hint: "Golazo: blue broadcast panel with a split score and key times", premium: true },
-  { id: "glasshouse", name: "Glasshouse", hint: "Glasshouse: tinted glass panel with team names and tidy scorer rows", premium: true },
-  { id: "scorebar", name: "Scorebar", hint: "Scorebar: slim score bar with bright numerals and a winner-colour fade", premium: true },
-  { id: "crestline", name: "Crestline", hint: "Crestline: outlined crest boxes, a big score and classic serif scorers", premium: true },
+const FORMAT_LIST = [
+  { id: "classic", name: "Classic", hint: "Classic: score panel at the bottom" },
+  { id: "headline", name: "Headline", hint: "Headline: full photo, thin divider lines and a big score between the crests" },
+  { id: "fulltime", name: "Full Time", hint: "Full Time: big score over a purple wave" },
+  { id: "split", name: "Split Score", hint: "Split Score: home and away colours frame the score" },
+  { id: "derby", name: "Derby", hint: "Derby: a dramatic two-colour rivalry wave" },
+  { id: "matchday", name: "Matchday", hint: "Matchday: bold score between framed crests on the winner's colour glow" },
+  { id: "golazo", name: "Golazo", hint: "Golazo: blue broadcast panel with a split score and key times" },
+  { id: "glasshouse", name: "Glasshouse", hint: "Glasshouse: tinted glass panel with team names and tidy scorer rows" },
+  { id: "scorebar", name: "Scorebar", hint: "Scorebar: slim score bar with bright numerals and a winner-colour fade" },
+  { id: "crestline", name: "Crestline", hint: "Crestline: outlined crest boxes, a big score and classic serif scorers" },
 ];
+export const FORMATS = FORMAT_LIST.map((format) => ({ ...format, premium: !isFreeFormatId(format.id) }));
 const FORMAT_IDS = new Set(FORMATS.map((f) => f.id));
 
 // These designs have their own display face. The Type settings can still switch
 // them to Space Grotesk when the user wants a different voice.
 const SIGNATURE_FONTS = Object.freeze({
+  headline: '"Montserrat"',
   matchday: '"Barlow Condensed"',
   golazo: '"Barlow Condensed"',
   glasshouse: '"Montserrat"',
@@ -46,7 +49,7 @@ export function hasSignatureFont(format) {
   return NEW_FORMATS.has(format);
 }
 
-// The five reference designs draw their own backdrop behind the score area.
+// The reference designs draw their own backdrop behind the score area.
 export function isCustomBackdropFormat(format) {
   return NEW_FORMATS.has(format);
 }
@@ -1434,11 +1437,181 @@ function layoutCrestline(ctx, data, W, H, c) {
   };
 }
 
+// Headline: full-bleed photo, two thin divider lines, the league logo on the top
+// line, a big score between the crests and scorer rows under the second line.
+function layoutHeadline(ctx, data, W, H, c) {
+  const font = designFont(c, "headline");
+  const signature = c.font === DEFAULT_CUSTOMIZATION.font;
+  const scorerFont = signature ? '"Barlow Condensed"' : font;
+  const text = c.textColor;
+
+  const lineX1 = 174;
+  const lineX2 = W - 174;
+  const topLineY = 936;
+  const bottomLineY = 1114;
+  const lineWidth = 5;
+  const scoreCy = 1022;
+  const crestCy = 1024;
+
+  // League logo: centred on the top line, like the reference badge.
+  let league = null;
+  if (data.hasLogo) {
+    const crop = leagueLogoCrop(data.logoImg);
+    if (crop) {
+      const scale = Math.min(68 / crop.sw, 66 / crop.sh);
+      league = {
+        cx: W / 2,
+        cy: topLineY,
+        maxW: crop.sw * scale,
+        maxH: crop.sh * scale,
+        crop,
+      };
+    }
+  }
+  const gap = league ? Math.max(38, league.maxW / 2 + 12) : 0;
+  const lines = [
+    {
+      y: topLineY,
+      width: lineWidth,
+      segments: gap
+        ? [[lineX1, W / 2 - gap], [W / 2 + gap, lineX2]]
+        : [[lineX1, lineX2]],
+    },
+    { y: bottomLineY, width: lineWidth, segments: [[lineX1, lineX2]] },
+  ];
+
+  const scoreStr = data.hasScore ? `${data.homeNum} - ${data.awayNum}` : "VS";
+  const sf = fitText(ctx, scoreStr, 152, 430, 92, null, font, 800);
+  const score = {
+    kind: "single",
+    str: scoreStr,
+    size: sf.size,
+    cx: W / 2,
+    baseline: Math.round(scoreCy + sf.size * 0.36),
+    font,
+    weight: 800,
+    fill: text,
+    shadow: { color: "rgba(0,0,0,0.5)", blur: 26, y: 8 },
+    item: { cx: W / 2, cy: scoreCy, w: sf.width, h: sf.size * 0.72 },
+  };
+
+  // Match the reference: a space after the first initial, one row for each goal
+  // when a player scored more than once, and a ready minute label per row.
+  const minuteLabel = (row) => {
+    const mins = Array.isArray(row.minutes)
+      ? row.minutes.map((m) => String(m).trim().replace(/'+$/, "")).filter(Boolean)
+      : [];
+    if (mins.length) return mins.map((m) => `${m}'`).join(", ");
+    return String(row.time || "")
+      .split(",")
+      .map((part) => part.trim().replace(/'+$/, ""))
+      .filter(Boolean)
+      .map((part) => `${part}'`)
+      .join(", ");
+  };
+  const displayRow = (row) => ({
+    ...row,
+    compact: row.compact.replace(/^([^.]+)\.(?=\S)/, "$1. "),
+    timeLabel: minuteLabel(row),
+  });
+  const splitRows = (rows) => rows.flatMap((row) => {
+    const mins = Array.isArray(row.minutes) ? row.minutes.filter(Boolean) : [];
+    if ((row.kind === "goal" || row.kind === "pen") && mins.length > 1) {
+      return mins.map((m) => displayRow({ ...row, minutes: [m], time: String(m) }));
+    }
+    return [displayRow(row)];
+  });
+  const homeRows = splitRows(data.homeRows);
+  const awayRows = splitRows(data.awayRows);
+  const rowsData = { ...data, homeRows, awayRows, rows: Math.max(homeRows.length, awayRows.length) };
+
+  const gapWidth = (fs) => fs * 0.3;
+  const barWidth = (fs) => Math.max(2, fs * 0.075);
+  const measure = (fs) => {
+    const fontStr = `700 ${fs}px ${scorerFont}`;
+    let max = 0;
+    for (const row of homeRows.concat(awayRows)) {
+      const rowW = textWidth(ctx, row.compact, fontStr) + textWidth(ctx, row.timeLabel, fontStr)
+        + gapWidth(fs) * 2 + barWidth(fs);
+      max = Math.max(max, rowW);
+    }
+    return max;
+  };
+  const fit = fitScorerBlock(ctx, homeRows, awayRows, {
+    fs: 31,
+    lh: 43,
+    minFs: 15,
+    height: 150,
+    maxW: 280,
+    ratio: 0.72,
+    measure,
+    ellipsisFont: scorerFont,
+  });
+  const scorers = makeCustomScorers(rowsData, {
+    variant: "headline",
+    top: 1140,
+    lh: fit.lh,
+    fs: fit.fs,
+    itemCx: W / 2,
+    itemW: 700,
+    extra: {
+      font: scorerFont,
+      color: text,
+      timeColor: colorWithAlpha(text, 0.95),
+      barColor: colorWithAlpha(text, 0.86),
+      homeRight: 472,
+      awayLeft: 612,
+      gap: gapWidth(fit.fs),
+      barW: barWidth(fit.fs),
+      barH: fit.fs * 0.94,
+    },
+  });
+
+  // The reference has no status line. A custom label, when typed, sits at the foot.
+  const customLabel = String(c.label || "").trim();
+  const label = customLabel
+    ? singleLineLabel(ctx, customLabel, {
+      cx: W / 2,
+      baseline: 1312,
+      start: 18,
+      min: 12,
+      maxW: 560,
+      tracking: 2.4,
+      font: scorerFont,
+      fill: colorWithAlpha(text, 0.92),
+    })
+    : {
+      text: "", lines: [], cx: W / 2, baseline: 1312, lineH: 0,
+      tracking: 2.4, font: `700 18px ${scorerFont}`, fill: text, resolvedFill: true,
+    };
+
+  return {
+    format: "headline",
+    panel: null,
+    wave: null,
+    label,
+    league,
+    score,
+    badge: {
+      box: 128,
+      home: { cx: 222, cy: crestCy },
+      away: { cx: W - 218, cy: crestCy },
+    },
+    scorers,
+    teams: null,
+    lines,
+    theme: { accent: c.accentColor },
+    base: { from: "#0a1424", to: "#03060d" },
+    watermark: { x: 56, y: 66 },
+  };
+}
+
 export function computeCardLayout({ ctx, state, W, H, label }) {
   const format = activeFormat(state);
   const customization = getCustomization(state, format);
   FONT = fontFamilyFor(customization.font);
   const data = cardData(state, label);
+  if (format === "headline") return layoutHeadline(ctx, data, W, H, customization);
   if (format === "matchday") return layoutMatchday(ctx, data, W, H, customization);
   if (format === "golazo") return layoutGolazo(ctx, data, W, H, customization);
   if (format === "glasshouse") return layoutGlasshouse(ctx, data, W, H, customization);

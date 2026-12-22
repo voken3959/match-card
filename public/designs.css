@@ -1,4 +1,4 @@
-/* Fonts and photo placeholder alignment for Matchday, Golazo, Glasshouse, Scorebar and Crestline. */
+/* Fonts and photo placeholder alignment for the custom designs. */
 @font-face {
   font-family: "Barlow Condensed";
   src: url("/fonts/barlowcondensed-600.woff2") format("woff2");
@@ -28,6 +28,7 @@
   font-display: swap;
 }
 
+.canvas-wrap[data-format="headline"] .photo-placeholder,
 .canvas-wrap[data-format="matchday"] .photo-placeholder,
 .canvas-wrap[data-format="golazo"] .photo-placeholder,
 .canvas-wrap[data-format="glasshouse"] .photo-placeholder,
