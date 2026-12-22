@@ -1,8 +1,14 @@
 /* Match Card — draws the score graphic on a 1080 × 1350 canvas. */
 import { LAYOUT_ORDER, buildLayoutItems } from "./layout.js";
-import { activeFormat, computeCardLayout, isFormatId, usesClubCrest } from "./formats.js";
+import {
+  activeFormat, computeCardLayout, isFormatId, isCustomBackdropFormat,
+  usesLightAltCrest, crestImageColor,
+} from "./formats.js";
 import { drawEventIcon } from "./card-icons.js";
-import { DEFAULT_CUSTOMIZATION, colorWithAlpha, fontFamilyFor, getCustomization } from "./customization.js";
+import {
+  DEFAULT_CUSTOMIZATION, colorWithAlpha, fontFamilyFor, getCustomization,
+  defaultsForFormat, shadeColor, luminance,
+} from "./customization.js";
 
 const canvas = document.getElementById("card");
 const mainCtx = canvas.getContext("2d");
@@ -13,12 +19,12 @@ const H = 1350;
 const WATERMARK = "fsrm-app.vercel.app";
 const DEFAULT_BG = "#0d1a14";
 
-function customization() {
-  return getCustomization(state);
+function customization(format) {
+  return getCustomization(state, format || activeFormat(state));
 }
 
-function cardFont() {
-  return fontFamilyFor(customization().font);
+function cardFont(format) {
+  return fontFamilyFor(customization(format).font);
 }
 
 // Canvas shadows ignore the context scale, so scale them by hand for big exports.
@@ -68,6 +74,7 @@ const state = {
   zoom: 1,
   format: "classic",
   customization: { ...DEFAULT_CUSTOMIZATION },
+  designCustomizations: {},
   layout: {},
   designLayouts: {},
   leagueLogo: null,
@@ -130,10 +137,11 @@ function drawPhotoBlurred() {
   ctx.restore();
 }
 
-// Background behind the new designs when there is no photo.
+// Background behind the designs when there is no photo.
 function drawBase(layout) {
-  const c = customization();
-  if (!layout.base || c.backgroundColor !== DEFAULT_CUSTOMIZATION.backgroundColor) {
+  const c = customization(layout.format);
+  const def = defaultsForFormat(layout.format);
+  if (!layout.base || c.backgroundColor !== def.backgroundColor) {
     ctx.fillStyle = c.backgroundColor || DEFAULT_BG;
     ctx.fillRect(0, 0, W, H);
     return;
@@ -171,10 +179,11 @@ function drawOverlays() {
 }
 
 function drawCrest(img, cx, cy, box) {
-  if (!img || !img.naturalWidth) return;
-  const r = Math.min(box / img.naturalWidth, box / img.naturalHeight);
-  const w = img.naturalWidth * r;
-  const h = img.naturalHeight * r;
+  const { w: iw, h: ih } = imageDims(img);
+  if (!iw || !ih) return;
+  const r = Math.min(box / iw, box / ih);
+  const w = iw * r;
+  const h = ih * r;
   ctx.save();
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = "high";
@@ -187,22 +196,36 @@ function drawCrest(img, cx, cy, box) {
 /* ------------------------------------------------------------------ */
 /* Crest colour: use the light crest when the normal one is too dark   */
 /* ------------------------------------------------------------------ */
+function imageDims(img) {
+  return {
+    w: img ? Number(img.naturalWidth || img.width || 0) : 0,
+    h: img ? Number(img.naturalHeight || img.height || 0) : 0,
+  };
+}
+
+function imagePixels(img, size) {
+  if (!img) return null;
+  const c = document.createElement("canvas");
+  c.width = c.height = size;
+  const g = c.getContext("2d", { willReadFrequently: true });
+  try {
+    g.drawImage(img, 0, 0, size, size);
+    return g.getImageData(0, 0, size, size).data;
+  } catch {
+    return null;
+  }
+}
+
 const brightCache = new WeakMap();
+const diffCache = new WeakMap();
+const monoCache = new WeakMap();
+const tintCache = new WeakMap();
 
 function logoBrightness(img) {
-  if (!img || !img.naturalWidth) return 0;
+  if (!img || !imageDims(img).w) return 0;
   if (brightCache.has(img)) return brightCache.get(img);
-  const s = 48;
-  const c = document.createElement("canvas");
-  c.width = c.height = s;
-  const g = c.getContext("2d", { willReadFrequently: true });
-  g.drawImage(img, 0, 0, s, s);
-  let data;
-  try {
-    data = g.getImageData(0, 0, s, s).data;
-  } catch {
-    return 0;
-  }
+  const data = imagePixels(img, 48);
+  if (!data) return 0;
   let sum = 0;
   let n = 0;
   for (let i = 0; i < data.length; i += 4) {
@@ -213,6 +236,58 @@ function logoBrightness(img) {
   const v = n ? sum / n : 0;
   brightCache.set(img, v);
   return v;
+}
+
+function crestDifference(logo, logoAlt) {
+  let byAlt = diffCache.get(logo);
+  if (!byAlt) { byAlt = new WeakMap(); diffCache.set(logo, byAlt); }
+  if (byAlt.has(logoAlt)) return byAlt.get(logoAlt);
+  const a = imagePixels(logo, 24);
+  const b = imagePixels(logoAlt, 24);
+  if (!a || !b) return 1;
+  let sum = 0;
+  for (let i = 0; i < a.length; i += 4) {
+    sum += Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) + Math.abs(a[i + 3] - b[i + 3]);
+  }
+  const diff = sum / (a.length * 255);
+  byAlt.set(logoAlt, diff);
+  return diff;
+}
+
+function isLightMonochrome(img) {
+  if (!img || !imageDims(img).w) return false;
+  if (monoCache.has(img)) return monoCache.get(img);
+  const data = imagePixels(img, 48);
+  if (!data) return false;
+  let sat = 0, bright = 0, n = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i + 3] < 80) continue;
+    const r = data[i], g = data[i + 1], b = data[i + 2];
+    const max = Math.max(r, g, b), min = Math.min(r, g, b);
+    sat += max ? (max - min) / max : 0;
+    bright += max / 255;
+    n++;
+  }
+  const result = n > 0 && sat / n < 0.16 && bright / n > 0.58;
+  monoCache.set(img, result);
+  return result;
+}
+
+function tintedLogo(img, color) {
+  const { w, h } = imageDims(img);
+  let byColor = tintCache.get(img);
+  if (!byColor) { byColor = new Map(); tintCache.set(img, byColor); }
+  if (byColor.has(color)) return byColor.get(color);
+  const c = document.createElement("canvas");
+  c.width = Math.max(1, w);
+  c.height = Math.max(1, h);
+  const g = c.getContext("2d");
+  g.drawImage(img, 0, 0);
+  g.globalCompositeOperation = "source-in";
+  g.fillStyle = color;
+  g.fillRect(0, 0, w, h);
+  byColor.set(color, c);
+  return c;
 }
 
 const DARK_CREST = 0.42;
@@ -229,7 +304,8 @@ function crestFor(logo, logoAlt, mode) {
 
 function crestAltDiffers(logo, logoAlt) {
   if (!logo || !logoAlt) return false;
-  return Math.abs(logoBrightness(logo) - logoBrightness(logoAlt)) > 0.08;
+  if (!imageDims(logo).w || !imageDims(logoAlt).w) return false;
+  return crestDifference(logo, logoAlt) > 0.035;
 }
 
 const SCORE_WEIGHT = 700;
@@ -247,27 +323,63 @@ function computeLayout() {
   return computeCardLayout({ ctx, state, W, H, label: statusLabel(state.match) });
 }
 
+const blendOver = (top, alpha, under) => top * alpha + under * (1 - alpha);
+
+// Approximate how light the surface behind a crest is, after tile transparency.
+function crestSurfaceLuminance(format, c, side) {
+  const top = luminance(c.panelColor);
+  if (format === "glasshouse") return blendOver(top, Math.min(1, Math.max(0.1, c.panelOpacity)), 0.4);
+  if (format === "matchday") return blendOver(top, Math.min(0.98, Math.max(0.55, c.panelOpacity)), 0.08);
+  if (format === "crestline") return blendOver(top, Math.min(0.92, Math.max(0.12, c.panelOpacity)), 0.05);
+  if (format === "scorebar") return blendOver(top, Math.min(1, Math.max(0.1, c.panelOpacity)), 0.05);
+  if (format === "golazo") return blendOver(top, Math.min(1, Math.max(0.1, c.panelOpacity)), 0.35);
+  if (format === "split") return luminance(side === "home" ? c.splitHomeColor : c.splitAwayColor);
+  if (format === "derby") return luminance(side === "home" ? c.homeColor : c.awayColor);
+  return top;
+}
+
+function altCrestForSurface(logo, logoAlt, format, side) {
+  if (!usesLightAltCrest(format)) return crestFor(logo, logoAlt, "auto");
+  if (!logo || !logoAlt || !crestAltDiffers(logo, logoAlt)) return logo || logoAlt || null;
+  const a = logoBrightness(logo);
+  const b = logoBrightness(logoAlt);
+  const surface = crestSurfaceLuminance(format, customization(format), side);
+  // On a light tile the darker crest reads best; on a dark tile the lighter
+  // alternate crest reads best.
+  if (surface > 0.56) return b < a - 0.02 ? logoAlt : logo;
+  return b >= a - 0.02 ? logoAlt : logo;
+}
+
+function shouldTintAlt(logo, logoAlt) {
+  if (!logoAlt) return false;
+  if (isLightMonochrome(logoAlt)) return true;
+  return logoBrightness(logoAlt) > 0.55 && logoBrightness(logoAlt) > logoBrightness(logo) + 0.08;
+}
+
+function sideCrest(format, side) {
+  const logo = state.logos[side];
+  const logoAlt = state.logosAlt[side];
+  const mode = state.crestMode;
+  if (mode === "original") return logo || logoAlt || null;
+  const altChoice = mode === "auto"
+    ? altCrestForSurface(logo, logoAlt, format, side)
+    : (logoAlt || logo || null);
+  const useAlt = Boolean(logoAlt) && altChoice === logoAlt && (mode === "alt" || altChoice !== logo);
+  if (useAlt && logoAlt) {
+    // Crestline colours a light alternative crest with the club's own crest
+    // colour, so the white logo picks up the team colour.
+    if (format === "crestline" && shouldTintAlt(logo, logoAlt)) {
+      return tintedLogo(logoAlt, crestImageColor(logo || logoAlt, customization(format).accentColor));
+    }
+    return logoAlt;
+  }
+  if (!logo && logoAlt) return logoAlt;
+  return logo || logoAlt || null;
+}
+
 function displayedCrests() {
   const format = activeFormat(state);
-  if (state.crestMode === "auto") {
-    // Golazo puts the home crest on a red tile, so use its light version there.
-    if (format === "golazo") {
-      return {
-        home: state.logosAlt.home || state.logos.home,
-        away: state.logos.away || state.logosAlt.away,
-      };
-    }
-    if (usesClubCrest(format)) {
-      return {
-        home: state.logos.home || state.logosAlt.home,
-        away: state.logos.away || state.logosAlt.away,
-      };
-    }
-  }
-  return {
-    home: crestFor(state.logos.home, state.logosAlt.home, state.crestMode),
-    away: crestFor(state.logos.away, state.logosAlt.away, state.crestMode),
-  };
+  return { home: sideCrest(format, "home"), away: sideCrest(format, "away") };
 }
 
 function buildItems(layout) {
@@ -329,16 +441,14 @@ function panelPath(panel, forStroke) {
 
 function drawPanel(panel, format = "classic") {
   if (!panel) return;
-  const c = customization();
+  const c = customization(format);
+  const def = defaultsForFormat(format);
   ctx.save();
   panelPath(panel, false);
-  ctx.fillStyle = c.panelColor === DEFAULT_CUSTOMIZATION.panelColor &&
-    c.panelOpacity === DEFAULT_CUSTOMIZATION.panelOpacity
-    ? "rgba(0,0,0,0.44)"
-    : colorWithAlpha(c.panelColor, c.panelOpacity);
+  ctx.fillStyle = colorWithAlpha(c.panelColor, c.panelOpacity);
   ctx.fill();
   ctx.strokeStyle = colorWithAlpha(
-    c.accentColor === DEFAULT_CUSTOMIZATION.accentColor ? c.textColor : c.accentColor,
+    c.accentColor === def.accentColor ? c.textColor : c.accentColor,
     0.92,
   );
   ctx.lineWidth = 2.5;
@@ -347,25 +457,30 @@ function drawPanel(panel, format = "classic") {
   ctx.restore();
 }
 
-function drawSplitPanel(panel) {
+function drawSplitPanel(panel, format = "split") {
   if (!panel) return;
-  const c = customization();
-  const customPanel = c.panelColor !== DEFAULT_CUSTOMIZATION.panelColor ||
-    c.panelOpacity !== DEFAULT_CUSTOMIZATION.panelOpacity;
+  const c = customization(format);
+  const def = defaultsForFormat(format);
+  const opacityK = c.panelOpacity / def.panelOpacity;
+  const cap = (v) => Math.min(1, Math.max(0, v * opacityK));
   ctx.save();
   panelPath(panel, false);
   ctx.clip();
-  const base = customPanel ? null : ctx.createLinearGradient(0, panel.y, 0, H);
-  if (base) {
-    base.addColorStop(0, "rgba(12, 19, 34, 0.9)");
-    base.addColorStop(1, "rgba(8, 10, 20, 0.96)");
+
+  const base = ctx.createLinearGradient(0, panel.y, 0, H);
+  if (c.panelColor !== def.panelColor) {
+    base.addColorStop(0, colorWithAlpha(shadeColor(c.panelColor, 0.14), cap(0.9)));
+    base.addColorStop(1, colorWithAlpha(shadeColor(c.panelColor, -0.45), cap(0.96)));
+  } else {
+    base.addColorStop(0, `rgba(12, 19, 34, ${cap(0.9)})`);
+    base.addColorStop(1, `rgba(8, 10, 20, ${cap(0.96)})`);
   }
-  ctx.fillStyle = customPanel ? colorWithAlpha(c.panelColor, c.panelOpacity) : base;
+  ctx.fillStyle = base;
   ctx.fillRect(panel.x, panel.y, panel.w, panel.h);
 
-  ctx.fillStyle = c.splitHomeColor !== DEFAULT_CUSTOMIZATION.splitHomeColor
-    ? colorWithAlpha(c.splitHomeColor, c.panelOpacity)
-    : customPanel ? colorWithAlpha(c.accentColor, 0.28) : "rgba(55, 116, 164, 0.28)";
+  const homeAlpha = cap(0.28) * (c.splitHomeColor !== def.splitHomeColor ? 1.4 : 1);
+  const awayAlpha = cap(0.28) * (c.splitAwayColor !== def.splitAwayColor ? 1.4 : 1);
+  ctx.fillStyle = colorWithAlpha(c.splitHomeColor, Math.min(0.85, homeAlpha));
   ctx.beginPath();
   ctx.moveTo(panel.x, panel.y);
   ctx.lineTo(W * 0.54, panel.y);
@@ -374,9 +489,7 @@ function drawSplitPanel(panel) {
   ctx.closePath();
   ctx.fill();
 
-  ctx.fillStyle = c.splitAwayColor !== DEFAULT_CUSTOMIZATION.splitAwayColor
-    ? colorWithAlpha(c.splitAwayColor, c.panelOpacity)
-    : customPanel ? colorWithAlpha(c.accentColor, 0.18) : "rgba(166, 68, 96, 0.28)";
+  ctx.fillStyle = colorWithAlpha(c.splitAwayColor, Math.min(0.85, awayAlpha));
   ctx.beginPath();
   ctx.moveTo(W * 0.54, panel.y);
   ctx.lineTo(panel.x + panel.w, panel.y);
@@ -387,12 +500,12 @@ function drawSplitPanel(panel) {
 
   const center = ctx.createLinearGradient(W * 0.43, 0, W * 0.57, 0);
   center.addColorStop(0, "rgba(7, 9, 17, 0)");
-  center.addColorStop(0.5, "rgba(7, 9, 17, 0.68)");
+  center.addColorStop(0.5, `rgba(7, 9, 17, ${cap(0.68)})`);
   center.addColorStop(1, "rgba(7, 9, 17, 0)");
   ctx.fillStyle = center;
   ctx.fillRect(W * 0.42, panel.y, W * 0.16, panel.h);
 
-  ctx.strokeStyle = "rgba(255,255,255,0.2)";
+  ctx.strokeStyle = colorWithAlpha(c.textColor, cap(0.24));
   ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.moveTo(W / 2, panel.y + 24);
@@ -408,10 +521,15 @@ function drawSplitPanel(panel) {
   ctx.restore();
 }
 
-// Full Time family: a themed, slanted sheet across the bottom.
-function drawWave(wave) {
+// Full Time and Derby: a themed, slanted sheet across the bottom.
+function drawWave(wave, format = "fulltime") {
   if (!wave) return;
-  const { topLeft, topRight, style = "fulltime" } = wave;
+  const { topLeft, topRight, style = format } = wave;
+  const key = style === "derby" ? "derby" : "fulltime";
+  const c = customization(key);
+  const def = defaultsForFormat(key);
+  const opacityK = c.panelOpacity / def.panelOpacity;
+  const cap = (v) => Math.min(1, Math.max(0, v * opacityK));
   ctx.save();
   ctx.beginPath();
   ctx.moveTo(0, topLeft);
@@ -420,54 +538,26 @@ function drawWave(wave) {
   ctx.lineTo(0, H);
   ctx.closePath();
   ctx.clip();
-  const c = customization();
-  const customPanel = c.panelColor !== DEFAULT_CUSTOMIZATION.panelColor ||
-    c.panelOpacity !== DEFAULT_CUSTOMIZATION.panelOpacity;
   const g = ctx.createLinearGradient(0, Math.min(topLeft, topRight), 0, H);
-  if (style === "pitchside") {
-    g.addColorStop(0, "rgba(61, 133, 92, 0.86)");
-    g.addColorStop(0.35, "rgba(28, 91, 61, 0.94)");
-    g.addColorStop(1, "rgba(9, 39, 29, 0.98)");
-  } else if (style === "spotlight") {
-    g.addColorStop(0, "rgba(191, 111, 54, 0.88)");
-    g.addColorStop(0.36, "rgba(123, 58, 60, 0.95)");
-    g.addColorStop(1, "rgba(39, 20, 43, 0.99)");
+  if (c.panelColor !== def.panelColor) {
+    g.addColorStop(0, colorWithAlpha(shadeColor(c.panelColor, 0.2), cap(0.78)));
+    g.addColorStop(0.32, colorWithAlpha(c.panelColor, cap(0.92)));
+    g.addColorStop(0.68, colorWithAlpha(shadeColor(c.panelColor, -0.32), cap(0.96)));
+    g.addColorStop(1, colorWithAlpha(shadeColor(c.panelColor, -0.55), cap(0.98)));
   } else if (style === "derby") {
-    g.addColorStop(0, "rgba(60, 91, 138, 0.9)");
-    g.addColorStop(0.48, "rgba(77, 50, 79, 0.96)");
-    g.addColorStop(1, "rgba(36, 24, 42, 0.99)");
+    g.addColorStop(0, `rgba(60, 91, 138, ${cap(0.9)})`);
+    g.addColorStop(0.48, `rgba(77, 50, 79, ${cap(0.96)})`);
+    g.addColorStop(1, `rgba(36, 24, 42, ${cap(0.99)})`);
   } else {
-    g.addColorStop(0, "rgba(112, 94, 196, 0.78)");
-    g.addColorStop(0.3, "rgba(70, 54, 148, 0.92)");
-    g.addColorStop(0.68, "rgba(42, 29, 102, 0.96)");
-    g.addColorStop(1, "rgba(21, 13, 56, 0.98)");
+    g.addColorStop(0, `rgba(112, 94, 196, ${cap(0.78)})`);
+    g.addColorStop(0.3, `rgba(70, 54, 148, ${cap(0.92)})`);
+    g.addColorStop(0.68, `rgba(42, 29, 102, ${cap(0.96)})`);
+    g.addColorStop(1, `rgba(21, 13, 56, ${cap(0.98)})`);
   }
-  ctx.fillStyle = customPanel ? colorWithAlpha(c.panelColor, c.panelOpacity) : g;
+  ctx.fillStyle = g;
   ctx.fill();
-  if (style === "pitchside") {
-    if (c.homeColor !== DEFAULT_CUSTOMIZATION.homeColor) {
-      ctx.fillStyle = colorWithAlpha(c.homeColor, c.panelOpacity);
-      ctx.beginPath();
-      ctx.moveTo(0, topLeft);
-      ctx.lineTo(W * 0.54, topRight);
-      ctx.lineTo(W * 0.46, H);
-      ctx.lineTo(0, H);
-      ctx.closePath();
-      ctx.fill();
-    }
-    if (c.awayColor !== DEFAULT_CUSTOMIZATION.awayColor) {
-      ctx.fillStyle = colorWithAlpha(c.awayColor, c.panelOpacity);
-      ctx.beginPath();
-      ctx.moveTo(W * 0.54, topRight);
-      ctx.lineTo(W, topRight);
-      ctx.lineTo(W, H);
-      ctx.lineTo(W * 0.46, H);
-      ctx.closePath();
-      ctx.fill();
-    }
-  }
   if (style === "derby") {
-    ctx.fillStyle = "rgba(87, 140, 194, 0.3)";
+    ctx.fillStyle = colorWithAlpha(c.homeColor, cap(0.3));
     ctx.beginPath();
     ctx.moveTo(0, topLeft);
     ctx.lineTo(W * 0.42, topLeft);
@@ -475,7 +565,7 @@ function drawWave(wave) {
     ctx.lineTo(0, H);
     ctx.closePath();
     ctx.fill();
-    ctx.fillStyle = "rgba(186, 73, 99, 0.3)";
+    ctx.fillStyle = colorWithAlpha(c.awayColor, cap(0.3));
     ctx.beginPath();
     ctx.moveTo(W * 0.58, topRight);
     ctx.lineTo(W, topRight);
@@ -483,32 +573,16 @@ function drawWave(wave) {
     ctx.lineTo(W * 0.76, H);
     ctx.closePath();
     ctx.fill();
-  }
-  if (c.accentColor !== DEFAULT_CUSTOMIZATION.accentColor) {
-    ctx.fillStyle = colorWithAlpha(c.accentColor, 0.18);
-    ctx.fillRect(0, 0, W, H);
-  }
-  if (style === "pitchside") {
-    ctx.strokeStyle = "rgba(240,255,244,0.16)";
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(W / 2, topRight);
-    ctx.lineTo(W / 2, H);
-    ctx.ellipse(W / 2, H * 0.91, W * 0.19, H * 0.17, 0, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.strokeRect(W * 0.17, H * 0.8, W * 0.66, H * 0.2);
-  } else if (style === "spotlight") {
-    const glow = ctx.createRadialGradient(W / 2, H * 0.72, 10, W / 2, H * 0.72, W * 0.67);
-    glow.addColorStop(0, "rgba(255, 215, 136, 0.3)");
-    glow.addColorStop(0.45, "rgba(245, 153, 94, 0.11)");
-    glow.addColorStop(1, "rgba(245, 153, 94, 0)");
+    const glow = ctx.createRadialGradient(W / 2, H * 0.8, 10, W / 2, H * 0.8, W * 0.62);
+    glow.addColorStop(0, colorWithAlpha(c.accentColor, cap(0.2)));
+    glow.addColorStop(1, colorWithAlpha(c.accentColor, 0));
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, W, H);
-  } else if (style === "fulltime") {
+  } else {
     const sheen = ctx.createLinearGradient(W * 0.42, topRight, W, H * 0.92);
-    sheen.addColorStop(0, "rgba(176, 160, 250, 0.34)");
-    sheen.addColorStop(0.5, "rgba(176, 160, 250, 0.08)");
-    sheen.addColorStop(1, "rgba(176, 160, 250, 0)");
+    sheen.addColorStop(0, colorWithAlpha(c.accentColor, cap(0.34)));
+    sheen.addColorStop(0.5, colorWithAlpha(c.accentColor, cap(0.08)));
+    sheen.addColorStop(1, colorWithAlpha(c.accentColor, 0));
     ctx.fillStyle = sheen;
     ctx.fillRect(0, 0, W, H);
   }
@@ -571,20 +645,12 @@ function drawCrestTile(cx, cy, tile, side, fallbackFill) {
 
 function drawCrests(badge, items) {
   if (!state.match || !badge) return;
-  const c = customization();
   const { home: homeCrest, away: awayCrest } = displayedCrests();
   const tile = badge.tiles;
-  const legacyTiles = tile && !tile.style;
-  const homeFill = legacyTiles
-    ? (c.accentColor === DEFAULT_CUSTOMIZATION.accentColor ? tile.home : colorWithAlpha(c.accentColor, 0.4))
-    : null;
-  const awayFill = legacyTiles
-    ? (c.accentColor === DEFAULT_CUSTOMIZATION.accentColor ? tile.away : colorWithAlpha(c.accentColor, 0.28))
-    : null;
-  const drawSide = (side, crest, fill) => {
+  const drawSide = (side, crest) => {
     const pos = badge[side];
     withItemTransform(items?.[side], () => {
-      if (tile) drawCrestTile(pos.cx, pos.cy, tile, side, fill);
+      if (tile) drawCrestTile(pos.cx, pos.cy, tile, side);
       drawCrest(crest, pos.cx, pos.cy, badge.box);
       const team = badge.teamNames?.[side];
       if (team && team.text) {
@@ -595,8 +661,8 @@ function drawCrests(badge, items) {
       }
     });
   };
-  drawSide("home", homeCrest, homeFill);
-  drawSide("away", awayCrest, awayFill);
+  drawSide("home", homeCrest);
+  drawSide("away", awayCrest);
 }
 
 function drawNumber(str, cx, baseline, size, opts = {}) {
@@ -856,7 +922,7 @@ function drawGolazoScorers(sc) {
 }
 
 function drawGlasshouseScorers(sc) {
-  const { top, lh, fs, home, away, ink, timeColor, font, leftIconX, rightIconX, leftTextX, rightTextX, gap } = sc;
+  const { top, lh, fs, home, away, ink, timeColor, coin, font, leftIconX, rightIconX, leftTextX, rightTextX, gap } = sc;
   ctx.save();
   ctx.textBaseline = "alphabetic";
   ctx.shadowColor = "transparent";
@@ -864,7 +930,6 @@ function drawGlasshouseScorers(sc) {
   ctx.shadowOffsetY = 0;
   const count = Math.max(home.length, away.length);
   const r = Math.max(7, fs * 0.38);
-  const coin = "rgba(24, 16, 22, 0.88)";
   for (let i = 0; i < count; i++) {
     const cy = top + (i + 0.5) * lh;
     const base = cy + fs * 0.35;
@@ -1063,47 +1128,51 @@ function drawWatermark(pos) {
 
 // Panels, washes and glass behind the five reference designs.
 function drawCustomBackdrop(layout) {
-  const c = customization();
-  const panelCustom = c.panelColor !== DEFAULT_CUSTOMIZATION.panelColor;
+  const format = layout.format;
+  const c = customization(format);
+  const def = defaultsForFormat(format);
   const opacity = c.panelOpacity;
-  const opacityK = opacity / DEFAULT_CUSTOMIZATION.panelOpacity;
+  const opacityK = opacity / def.panelOpacity;
   const clampA = (a) => Math.max(0, Math.min(1, a * opacityK));
+  const panelCustom = c.panelColor !== def.panelColor;
 
-  if (layout.format === "matchday") {
+  if (format === "matchday") {
     const t = layout.theme;
     const g = ctx.createLinearGradient(0, H * 0.48, 0, H);
     if (panelCustom) {
       g.addColorStop(0, colorWithAlpha(c.panelColor, 0));
-      g.addColorStop(0.36, colorWithAlpha(c.panelColor, clampA(0.5)));
-      g.addColorStop(1, colorWithAlpha(c.panelColor, clampA(0.98)));
+      g.addColorStop(0.38, colorWithAlpha(shadeColor(c.panelColor, -0.15), clampA(0.5)));
+      g.addColorStop(0.72, colorWithAlpha(shadeColor(c.panelColor, -0.35), clampA(0.88)));
+      g.addColorStop(1, colorWithAlpha(shadeColor(c.panelColor, -0.55), clampA(0.98)));
     } else {
-      g.addColorStop(0, "rgba(22, 4, 6, 0)");
-      g.addColorStop(0.38, `rgba(44, 6, 9, ${clampA(0.5)})`);
-      g.addColorStop(0.72, `rgba(88, 9, 12, ${clampA(0.88)})`);
-      g.addColorStop(1, `rgba(112, 12, 15, ${clampA(0.98)})`);
+      g.addColorStop(0, colorWithAlpha(shadeColor(t.accent, -0.82), 0));
+      g.addColorStop(0.38, colorWithAlpha(shadeColor(t.accent, -0.68), clampA(0.5)));
+      g.addColorStop(0.72, colorWithAlpha(shadeColor(t.accent, -0.45), clampA(0.88)));
+      g.addColorStop(1, colorWithAlpha(shadeColor(t.accent, -0.3), clampA(0.98)));
     }
     ctx.fillStyle = g;
     ctx.fillRect(0, H * 0.48, W, H * 0.52);
     const glow = ctx.createRadialGradient(W / 2, H, 20, W / 2, H, W * 0.7);
-    glow.addColorStop(0, colorWithAlpha(t.accent, 0.34 * opacityK));
-    glow.addColorStop(0.55, colorWithAlpha(t.accent, 0.10 * opacityK));
+    glow.addColorStop(0, colorWithAlpha(t.accent, clampA(0.34)));
+    glow.addColorStop(0.55, colorWithAlpha(t.accent, clampA(0.1)));
     glow.addColorStop(1, colorWithAlpha(t.accent, 0));
     ctx.fillStyle = glow;
     ctx.fillRect(0, H * 0.5, W, H * 0.5);
-    ctx.fillStyle = "rgba(126, 16, 16, 0.08)";
+    ctx.fillStyle = colorWithAlpha(t.accent, clampA(0.08));
     ctx.fillRect(0, 0, W, H);
     return;
   }
 
-  if (layout.format === "golazo") {
+  if (format === "golazo") {
     const t = layout.theme;
     const top = 848;
     const g = ctx.createLinearGradient(0, top, 0, H);
     if (t.panelCustom) {
-      g.addColorStop(0, colorWithAlpha(t.panel, 0));
-      g.addColorStop(0.18, colorWithAlpha(t.panel, clampA(0.72)));
-      g.addColorStop(0.45, colorWithAlpha(t.panel, clampA(0.96)));
-      g.addColorStop(1, colorWithAlpha(t.panel, clampA(1)));
+      g.addColorStop(0, colorWithAlpha(shadeColor(t.panel, 0.22), 0));
+      g.addColorStop(0.16, colorWithAlpha(shadeColor(t.panel, 0.16), clampA(0.72)));
+      g.addColorStop(0.36, colorWithAlpha(t.panel, clampA(0.95)));
+      g.addColorStop(0.7, colorWithAlpha(shadeColor(t.panel, -0.3), clampA(0.98)));
+      g.addColorStop(1, colorWithAlpha(shadeColor(t.panel, -0.55), clampA(1)));
     } else {
       g.addColorStop(0, "rgba(24, 96, 236, 0)");
       g.addColorStop(0.15, `rgba(32, 112, 244, ${clampA(0.72)})`);
@@ -1114,83 +1183,79 @@ function drawCustomBackdrop(layout) {
     ctx.fillStyle = g;
     ctx.fillRect(0, top - 40, W, H - top + 40);
     const glow = ctx.createRadialGradient(W / 2, 930, 10, W / 2, 930, W * 0.62);
-    glow.addColorStop(0, colorWithAlpha(t.pillAccent, 0.28 * opacityK));
+    glow.addColorStop(0, colorWithAlpha(t.pillAccent, clampA(0.28)));
     glow.addColorStop(1, colorWithAlpha(t.pillAccent, 0));
     ctx.fillStyle = glow;
     ctx.fillRect(0, 860, W, 320);
     return;
   }
 
-  if (layout.format === "glasshouse") {
+  if (format === "glasshouse") {
     const panel = layout.panel;
     const t = layout.theme;
+    const top = shadeColor(t.panel, -0.34);
+    const bottom = shadeColor(t.panel, 0.24);
     ctx.save();
     roundedRectPath(panel.x, panel.y, panel.w, panel.h, panel.r);
     ctx.clip();
     if (state.bg.type === "photo" && state.bgImg) drawPhotoBlurred();
-    else {
-      ctx.fillStyle = c.backgroundColor || "#22101a";
-      ctx.fillRect(panel.x, panel.y, panel.w, panel.h);
-    }
-    if (t.panelCustom) {
-      ctx.fillStyle = colorWithAlpha(t.panel, opacity);
-      ctx.fillRect(panel.x, panel.y, panel.w, panel.h);
-      const gloss = ctx.createLinearGradient(0, panel.y, 0, panel.y + panel.h);
-      gloss.addColorStop(0, "rgba(255,255,255,0.12)");
-      gloss.addColorStop(0.45, "rgba(255,255,255,0.03)");
-      gloss.addColorStop(1, "rgba(255,255,255,0.10)");
-      ctx.fillStyle = gloss;
-      ctx.fillRect(panel.x, panel.y, panel.w, panel.h);
-    } else {
-      // Mute the photo, then build the frosted glass: dark top, milky bottom.
-      ctx.fillStyle = `rgba(26, 15, 22, ${clampA(0.34)})`;
-      ctx.fillRect(panel.x, panel.y, panel.w, panel.h);
-      const g = ctx.createLinearGradient(0, panel.y, 0, panel.y + panel.h);
-      g.addColorStop(0, `rgba(18, 8, 14, ${clampA(0.56)})`);
-      g.addColorStop(0.32, `rgba(24, 12, 18, ${clampA(0.46)})`);
-      g.addColorStop(0.47, `rgba(74, 46, 56, ${clampA(0.36)})`);
-      g.addColorStop(0.58, `rgba(220, 206, 212, ${clampA(0.58)})`);
-      g.addColorStop(1, `rgba(252, 246, 248, ${clampA(0.74)})`);
-      ctx.fillStyle = g;
-      ctx.fillRect(panel.x, panel.y, panel.w, panel.h);
-    }
-    const gloss = ctx.createLinearGradient(0, panel.y, 0, panel.y + 130);
-    gloss.addColorStop(0, "rgba(255,255,255,0.14)");
+    // Tinted glass: one hue family, deeper at the top and softer at the bottom.
+    const g = ctx.createLinearGradient(0, panel.y, 0, panel.y + panel.h);
+    g.addColorStop(0, colorWithAlpha(top, Math.min(0.98, opacity + 0.08)));
+    g.addColorStop(0.5, colorWithAlpha(t.panel, opacity));
+    g.addColorStop(1, colorWithAlpha(bottom, Math.max(0.1, opacity * 0.94)));
+    ctx.fillStyle = g;
+    ctx.fillRect(panel.x, panel.y, panel.w, panel.h);
+    const gloss = ctx.createLinearGradient(0, panel.y, 0, panel.y + 140);
+    gloss.addColorStop(0, "rgba(255,255,255,0.15)");
     gloss.addColorStop(1, "rgba(255,255,255,0)");
     ctx.fillStyle = gloss;
-    ctx.fillRect(panel.x, panel.y, panel.w, 130);
+    ctx.fillRect(panel.x, panel.y, panel.w, 140);
+    const bottomLight = ctx.createLinearGradient(0, panel.y + panel.h - 90, 0, panel.y + panel.h);
+    bottomLight.addColorStop(0, "rgba(255,255,255,0)");
+    bottomLight.addColorStop(1, "rgba(255,255,255,0.07)");
+    ctx.fillStyle = bottomLight;
+    ctx.fillRect(panel.x, panel.y + panel.h - 90, panel.w, 90);
     ctx.restore();
     ctx.save();
     roundedRectPath(panel.x, panel.y, panel.w, panel.h, panel.r);
-    ctx.strokeStyle = "rgba(255,255,255,0.70)";
+    ctx.strokeStyle = colorWithAlpha(shadeColor(t.panel, t.lightGlass ? -0.3 : 0.45), 0.72);
     ctx.lineWidth = 2.5;
     ctx.stroke();
     ctx.restore();
     return;
   }
 
-  if (layout.format === "scorebar") {
+  if (format === "scorebar") {
     const bar = layout.bar;
-    const g = ctx.createLinearGradient(0, H * 0.58, 0, H);
+    const t = layout.theme;
+    const strength = Math.max(0.1, Math.min(1, opacity / def.panelOpacity));
+    const cap = (v) => Math.max(0, Math.min(1, v * strength));
     const baseColor = panelCustom ? c.panelColor : "#08090a";
+    const fade = t.fadeColor;
+    const darkFade = shadeColor(fade, -0.4);
+    const deepFade = shadeColor(fade, -0.08);
+    const g = ctx.createLinearGradient(0, H * 0.55, 0, H);
     g.addColorStop(0, colorWithAlpha(baseColor, 0));
-    g.addColorStop(0.32, colorWithAlpha(baseColor, clampA(0.55)));
-    g.addColorStop(0.68, colorWithAlpha(baseColor, clampA(0.88)));
-    g.addColorStop(1, colorWithAlpha(baseColor, clampA(0.96)));
+    g.addColorStop(0.26, colorWithAlpha(baseColor, cap(0.55)));
+    g.addColorStop(0.48, colorWithAlpha(baseColor, cap(0.88)));
+    g.addColorStop(0.64, colorWithAlpha(darkFade, cap(0.38)));
+    g.addColorStop(0.82, colorWithAlpha(fade, cap(0.72)));
+    g.addColorStop(1, colorWithAlpha(deepFade, cap(0.96)));
     ctx.fillStyle = g;
-    ctx.fillRect(0, H * 0.58, W, H * 0.42);
+    ctx.fillRect(0, H * 0.55, W, H * 0.45);
     ctx.save();
     setShadow("rgba(0,0,0,0.45)", 24, 10);
     roundedRectPath(bar.x, bar.y, bar.w, bar.h, bar.r);
-    ctx.fillStyle = panelCustom ? colorWithAlpha(c.panelColor, opacity) : `rgba(20, 20, 23, ${clampA(0.78)})`;
+    ctx.fillStyle = colorWithAlpha(c.panelColor, opacity);
     ctx.fill();
     ctx.restore();
     ctx.save();
     roundedRectPath(bar.x, bar.y, bar.w, bar.h, bar.r);
-    ctx.strokeStyle = "rgba(255,255,255,0.32)";
+    ctx.strokeStyle = colorWithAlpha(t.text, 0.32);
     ctx.lineWidth = 1.8;
     ctx.stroke();
-    ctx.strokeStyle = "rgba(255,255,255,0.26)";
+    ctx.strokeStyle = colorWithAlpha(t.text, 0.26);
     ctx.lineWidth = 1.6;
     for (const x of bar.dividers) {
       ctx.beginPath();
@@ -1202,9 +1267,9 @@ function drawCustomBackdrop(layout) {
     return;
   }
 
-  if (layout.format === "crestline") {
+  if (format === "crestline") {
     const t = layout.theme;
-    const baseColor = panelCustom ? c.panelColor : "#0c0608";
+    const baseColor = t.panelCustom ? c.panelColor : "#0c0608";
     const g = ctx.createLinearGradient(0, H * 0.48, 0, H);
     g.addColorStop(0, colorWithAlpha(baseColor, 0));
     g.addColorStop(0.34, colorWithAlpha(baseColor, clampA(0.42)));
@@ -1219,7 +1284,7 @@ function drawCustomBackdrop(layout) {
       [W * 0.5, H * 1.02, W * 0.55, 0.16],
     ]) {
       const glow = ctx.createRadialGradient(x, y, 10, x, y, r);
-      glow.addColorStop(0, colorWithAlpha(t.accent, a * opacityK));
+      glow.addColorStop(0, colorWithAlpha(t.accent, clampA(a)));
       glow.addColorStop(1, colorWithAlpha(t.accent, 0));
       ctx.fillStyle = glow;
       ctx.fillRect(0, H * 0.5, W, H * 0.5);
@@ -1249,13 +1314,13 @@ function drawCard() {
   else drawBase(layout);
   drawOverlays();
 
-  const customDesign = Boolean(layout.base);
+  const customDesign = isCustomBackdropFormat(layout.format);
   // Full Time keeps its panel borders crisp; Classic keeps the old fade order.
   const fadeEarly = !customDesign && layout.format !== "classic";
   if (fadeEarly) drawEdgeFade();
   if (customDesign) drawCustomBackdrop(layout);
-  else if (layout.wave) drawWave(layout.wave);
-  else if (layout.format === "split") drawSplitPanel(layout.panel);
+  else if (layout.wave) drawWave(layout.wave, layout.format);
+  else if (layout.format === "split") drawSplitPanel(layout.panel, layout.format);
   else drawPanel(layout.panel, layout.format);
   drawCrests(layout.badge, items);
   withItemTransform(items.score, () => drawScore(layout.score));

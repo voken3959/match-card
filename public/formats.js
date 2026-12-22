@@ -1,17 +1,18 @@
 /* Match designs: geometry and appearance variants for score graphics. */
-import { DEFAULT_CUSTOMIZATION, colorWithAlpha, getCustomization, fontFamilyFor } from "./customization.js";
+import {
+  DEFAULT_CUSTOMIZATION, colorWithAlpha, getCustomization, fontFamilyFor,
+  defaultsForFormat, shadeColor, mixColor, luminance,
+} from "./customization.js";
 
 export const FORMATS = [
   { id: "classic", name: "Classic", hint: "Classic: score panel at the bottom", premium: false },
   { id: "fulltime", name: "Full Time", hint: "Full Time: big score over a purple wave", premium: true },
   { id: "split", name: "Split Score", hint: "Split Score: home and away colours frame the score", premium: true },
-  { id: "pitchside", name: "Pitchside", hint: "Pitchside: a field-inspired green finish", premium: true },
-  { id: "spotlight", name: "Spotlight", hint: "Spotlight: a warm glow behind the final score", premium: true },
   { id: "derby", name: "Derby", hint: "Derby: a dramatic two-colour rivalry wave", premium: true },
-  { id: "matchday", name: "Matchday", hint: "Matchday: bold score between framed crests on a red glow", premium: true },
+  { id: "matchday", name: "Matchday", hint: "Matchday: bold score between framed crests on the winner's colour glow", premium: true },
   { id: "golazo", name: "Golazo", hint: "Golazo: blue broadcast panel with a split score and key times", premium: true },
-  { id: "glasshouse", name: "Glasshouse", hint: "Glasshouse: frosted glass panel with team names and tidy scorer rows", premium: true },
-  { id: "scorebar", name: "Scorebar", hint: "Scorebar: slim score bar with lime numerals and clean scorer lines", premium: true },
+  { id: "glasshouse", name: "Glasshouse", hint: "Glasshouse: tinted glass panel with team names and tidy scorer rows", premium: true },
+  { id: "scorebar", name: "Scorebar", hint: "Scorebar: slim score bar with bright numerals and a winner-colour fade", premium: true },
   { id: "crestline", name: "Crestline", hint: "Crestline: outlined crest boxes, a big score and classic serif scorers", premium: true },
 ];
 const FORMAT_IDS = new Set(FORMATS.map((f) => f.id));
@@ -45,28 +46,21 @@ export function hasSignatureFont(format) {
   return NEW_FORMATS.has(format);
 }
 
-// The five reference designs show the club's normal full-colour crest by default.
-export function usesClubCrest(format) {
+// The five reference designs draw their own backdrop behind the score area.
+export function isCustomBackdropFormat(format) {
   return NEW_FORMATS.has(format);
+}
+
+// Every design except Classic sits on dark tiles, glass, bars or waves, so
+// Auto can use the light alternative crest when a club has one.
+export function usesLightAltCrest(format) {
+  return format !== "classic";
 }
 
 function designFont(c, format) {
   const signature = SIGNATURE_FONTS[format];
   if (signature && c.font === DEFAULT_CUSTOMIZATION.font) return signature;
   return fontFamilyFor(c.font);
-}
-
-function customOr(c, key, fallback) {
-  return c[key] !== DEFAULT_CUSTOMIZATION[key] ? c[key] : fallback;
-}
-
-function luminance(hex) {
-  const raw = String(hex || "").replace("#", "");
-  if (raw.length !== 6) return 0;
-  const r = Number.parseInt(raw.slice(0, 2), 16) / 255;
-  const g = Number.parseInt(raw.slice(2, 4), 16) / 255;
-  const b = Number.parseInt(raw.slice(4, 6), 16) / 255;
-  return 0.299 * r + 0.587 * g + 0.114 * b;
 }
 
 const SCORE_WEIGHT = 700;
@@ -312,13 +306,94 @@ export function leagueLogoCrop(img) {
   return crop;
 }
 
+function imageW(img) {
+  return img ? Number(img.naturalWidth || img.width || 0) : 0;
+}
+
+function imageH(img) {
+  return img ? Number(img.naturalHeight || img.height || 0) : 0;
+}
+
+const CREST_COLOR_CACHE = new WeakMap();
+
+// Find the main colour of a crest. It samples the largest saturated colour
+// group, so a red crest with white and gold trim gives a clear red.
+export function crestImageColor(img, fallback = "#dc2028") {
+  if (!img || !imageW(img)) return fallback;
+  if (CREST_COLOR_CACHE.has(img)) return CREST_COLOR_CACHE.get(img);
+  const size = 64;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = size;
+  const g = canvas.getContext("2d", { willReadFrequently: true });
+  let data;
+  try {
+    g.drawImage(img, 0, 0, size, size);
+    data = g.getImageData(0, 0, size, size).data;
+  } catch {
+    return fallback;
+  }
+  const buckets = new Map();
+  let avgR = 0, avgG = 0, avgB = 0, avgN = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i + 3] < 80) continue;
+    const r = data[i], gg = data[i + 1], b = data[i + 2];
+    const max = Math.max(r, gg, b), min = Math.min(r, gg, b);
+    const sat = max ? (max - min) / max : 0;
+    avgR += r; avgG += gg; avgB += b; avgN++;
+    if (sat < 0.25 || max < 36 || min > 238) continue;
+    const key = `${Math.round(r / 32)},${Math.round(gg / 32)},${Math.round(b / 32)}`;
+    let bucket = buckets.get(key);
+    if (!bucket) { bucket = { r: 0, g: 0, b: 0, weight: 0, count: 0 }; buckets.set(key, bucket); }
+    bucket.r += r; bucket.g += gg; bucket.b += b;
+    bucket.weight += 0.35 + sat;
+    bucket.count += 1;
+  }
+  let hex = fallback;
+  if (buckets.size) {
+    const top = [...buckets.values()].sort((a, b) => b.weight - a.weight)[0];
+    const avg = (v) => Math.round(v / top.count).toString(16).padStart(2, "0");
+    hex = `#${avg(top.r)}${avg(top.g)}${avg(top.b)}`;
+  } else if (avgN) {
+    const neutral = `#${[avgR, avgG, avgB].map((v) => Math.round(v / avgN).toString(16).padStart(2, "0")).join("")}`;
+    const lum = luminance(neutral);
+    if (lum > 0.86 || lum < 0.12) hex = shadeColor(neutral, lum > 0.86 ? -0.55 : 0.45);
+    else hex = neutral;
+  }
+  const lum = luminance(hex);
+  if (lum < 0.15) hex = mixColor(hex, "#ffffff", 0.24);
+  else if (lum > 0.86) hex = mixColor(hex, "#000000", 0.18);
+  CREST_COLOR_CACHE.set(img, hex);
+  return hex;
+}
+
+export function winnerSide(state) {
+  const m = state?.match;
+  if (!m || m.homeScore == null || m.awayScore == null) return null;
+  const h = Number(m.homeScore), a = Number(m.awayScore);
+  if (!Number.isFinite(h) || !Number.isFinite(a) || h === a) return null;
+  return h > a ? "home" : "away";
+}
+
+// The winning team's crest colour. Draws and unplayed games use the home side.
+export function winnerCrestColor(state, fallback = "#dc2028") {
+  const side = winnerSide(state) || "home";
+  const other = side === "home" ? "away" : "home";
+  const img = state?.logos?.[side] || state?.logosAlt?.[side]
+    || state?.logos?.[other] || state?.logosAlt?.[other];
+  return img ? crestImageColor(img, fallback) : fallback;
+}
+
 function cardData(state, label) {
   const m = state.match;
-  const customization = getCustomization(state);
+  const customization = getCustomization(state, state.format);
   const hasScore = m ? m.homeScore != null && m.awayScore != null : true;
   const homeRows = scorersShown(state) ? scorerRows(state.scorers.home) : [];
   const awayRows = scorersShown(state) ? scorerRows(state.scorers.away) : [];
   return {
+    winnerColor: winnerCrestColor(state, "#dc2028"),
+    winnerSide: winnerSide(state),
+    homeCrestColor: crestImageColor(state.logos?.home || state.logosAlt?.home, "#dc2028"),
+    awayCrestColor: crestImageColor(state.logos?.away || state.logosAlt?.away, "#c41218"),
     label: customization.label.trim() || label,
     hasScore,
     hasLogo: customization.showLeagueLogo && Boolean(state.leagueLogo && state.leagueLogo.naturalWidth),
@@ -460,7 +535,7 @@ function fitPair(ctx, a, b, start, maxW, min, font = FONT, weight = SCORE_WEIGHT
   return { size, a: ctx.measureText(a).width, b: ctx.measureText(b).width };
 }
 
-function layoutFullTime(ctx, data, W, H, format = "fulltime") {
+function layoutFullTime(ctx, data, W, H, format = "fulltime", c = DEFAULT_CUSTOMIZATION) {
   const geo = FRAME_GEO(W);
   // Status text, stacked in two lines between the score numbers.
   const lines = splitLabel(data.label);
@@ -582,8 +657,8 @@ function layoutFullTime(ctx, data, W, H, format = "fulltime") {
         w: FULLTIME.tileW,
         h: FULLTIME.tileH,
         r: FULLTIME.tileR,
-        home: "rgba(24, 20, 38, 0.62)",
-        away: "rgba(82, 70, 166, 0.56)",
+        home: colorWithAlpha(shadeColor(format === "derby" ? c.homeColor : c.panelColor, format === "derby" ? -0.55 : -0.5), 0.62),
+        away: colorWithAlpha(shadeColor(format === "derby" ? c.awayColor : c.panelColor, format === "derby" ? -0.35 : 0.25), 0.56),
       },
     },
     scorers: makeScorers(ctx, data, {
@@ -594,6 +669,9 @@ function layoutFullTime(ctx, data, W, H, format = "fulltime") {
       itemW: W - 280,
     }),
     teams,
+    base: format === "derby"
+      ? { from: "#1f1630", to: "#0a0712" }
+      : { from: "#1d1338", to: "#080512" },
     watermark: { x: 56, y: 66 },
   };
 }
@@ -664,15 +742,15 @@ function makeCustomScorers(data, { variant, top, lh, fs, itemCx, itemW, extra })
   };
 }
 
-// 1. Matchday: bold score between framed crest boxes on a red glow.
+// 1. Matchday: bold score between framed crest boxes on the winner's colour.
 function layoutMatchday(ctx, data, W, H, c) {
   const font = designFont(c, "matchday");
-  const accent = customOr(c, "accentColor", "#dc2028");
-  const text = customOr(c, "textColor", "#ffffff");
-  const panel = customOr(c, "panelColor", "#0d0d0f");
-  const tileFill = c.panelColor !== DEFAULT_CUSTOMIZATION.panelColor
-    ? colorWithAlpha(c.panelColor, 0.94)
-    : "rgba(13, 13, 15, 0.94)";
+  const defaults = defaultsForFormat("matchday");
+  const accent = c.accentFromCrest ? data.winnerColor : c.accentColor;
+  const text = c.textColor;
+  const panel = c.panelColor;
+  const tileAlpha = Math.max(0.55, Math.min(0.98, c.panelOpacity));
+  const tileFill = colorWithAlpha(panel, tileAlpha);
   const tileCy = 1078;
   const scoreStr = data.hasScore ? `${data.homeNum}-${data.awayNum}` : "VS";
   const scoreFont = c.font === DEFAULT_CUSTOMIZATION.font ? '"Montserrat"' : font;
@@ -771,14 +849,14 @@ function layoutMatchday(ctx, data, W, H, c) {
         home: tileFill,
         away: tileFill,
         accent,
-        border: "rgba(255,255,255,0.06)",
+        border: colorWithAlpha(text, 0.07),
         borderWidth: 1.5,
       },
     },
     scorers,
     teams: null,
-    theme: { font, accent, text, panel, panelOpacity: c.panelOpacity },
-    base: { from: "#2b080b", to: "#0a0405" },
+    theme: { font, accent, text, panel, panelOpacity: c.panelOpacity, tileAlpha },
+    base: { from: shadeColor(accent, -0.78), to: shadeColor(accent, -0.94) },
     watermark: { x: 56, y: 66 },
   };
 }
@@ -786,10 +864,10 @@ function layoutMatchday(ctx, data, W, H, c) {
 // 2. Golazo: blue broadcast lower third, status pill, split score and key times.
 function layoutGolazo(ctx, data, W, H, c) {
   const font = designFont(c, "golazo");
-  const text = customOr(c, "textColor", "#ffffff");
-  const accentCustom = c.accentColor !== DEFAULT_CUSTOMIZATION.accentColor;
-  const highlight = accentCustom ? c.accentColor : "#ffd447";
-  const pillAccent = accentCustom ? c.accentColor : "#1f7dff";
+  const defaults = defaultsForFormat("golazo");
+  const text = c.textColor;
+  const highlight = c.accentColor;
+  const pillAccent = c.secondaryColor;
   const tileCy = 1068;
 
   const labelText = data.label.replace(/^FULL\s+TIME$/i, "FULL–TIME");
@@ -809,7 +887,7 @@ function layoutGolazo(ctx, data, W, H, c) {
     width: labelW,
     tracking: 1.6,
     font: `700 ${labelSize}px ${font}`,
-    fill: "#ffffff",
+    fill: text,
     resolvedFill: true,
     pill: {
       w: labelW + 68,
@@ -817,7 +895,7 @@ function layoutGolazo(ctx, data, W, H, c) {
       r: pillH / 2,
       cy: pillCy,
       fill: pillAccent,
-      stroke: "rgba(255,255,255,0.22)",
+      stroke: colorWithAlpha(text, 0.22),
     },
   };
 
@@ -835,7 +913,7 @@ function layoutGolazo(ctx, data, W, H, c) {
       home: { str: data.homeNum, cx: W / 2 - innerGap - pf.a / 2, baseline, size: pf.size },
       away: { str: data.awayNum, cx: W / 2 + innerGap + pf.b / 2, baseline, size: pf.size },
       vs: null,
-      divider: { x: W / 2, y1: 1026, y2: 1152, width: 3, color: "rgba(255,255,255,0.86)" },
+      divider: { x: W / 2, y1: 1026, y2: 1152, width: 3, color: colorWithAlpha(text, 0.86) },
       item: { cx: W / 2, cy: baseline - pf.size * 0.36, w: pf.a + pf.b + 2 * innerGap, h: pf.size * 0.72 },
     };
   } else {
@@ -912,8 +990,8 @@ function layoutGolazo(ctx, data, W, H, c) {
           w: badgeW,
           h: badgeH,
           r: badgeH / 2,
-          fill: "rgba(8, 22, 58, 0.64)",
-          stroke: "rgba(255,255,255,0.30)",
+          fill: colorWithAlpha(shadeColor(c.panelColor, -0.55), 0.64),
+          stroke: colorWithAlpha(text, 0.3),
         },
       };
     }
@@ -927,17 +1005,9 @@ function layoutGolazo(ctx, data, W, H, c) {
     league,
     score,
     badge: {
-      box: 158,
+      box: 160,
       home: { cx: 214, cy: tileCy },
       away: { cx: W - 214, cy: tileCy },
-      tiles: {
-        style: "golazo",
-        w: 200,
-        h: 186,
-        r: 8,
-        home: { from: "#ff4b4d", to: "#a30d1b", stroke: "rgba(255,255,255,0.28)" },
-        away: { from: "#ffffff", to: "#d9dde7", stroke: "rgba(255,255,255,0.75)" },
-      },
     },
     scorers,
     teams: null,
@@ -946,23 +1016,26 @@ function layoutGolazo(ctx, data, W, H, c) {
       text,
       highlight,
       pillAccent,
-      panel: customOr(c, "panelColor", "#1449b8"),
+      panel: c.panelColor,
       panelOpacity: c.panelOpacity,
-      panelCustom: c.panelColor !== DEFAULT_CUSTOMIZATION.panelColor,
+      panelCustom: c.panelColor !== defaults.panelColor,
     },
     base: { from: "#072a6b", to: "#03102e" },
     watermark: { x: 56, y: 66 },
   };
 }
 
-// 3. Glasshouse: frosted glass panel, crests with team names, gold status and
-// tidy scorer rows on the light lower glass.
+// 3. Glasshouse: one tinted glass panel with crests, team names and scorer
+// rows. Text adapts to stay readable on dark or light glass.
 function layoutGlasshouse(ctx, data, W, H, c) {
   const font = designFont(c, "glasshouse");
-  const accent = customOr(c, "accentColor", "#e7b64d");
-  const text = customOr(c, "textColor", "#ffffff");
-  const panelCustom = c.panelColor !== DEFAULT_CUSTOMIZATION.panelColor;
-  const ink = panelCustom && luminance(c.panelColor) < 0.45 ? "#ffffff" : "#241a20";
+  const defaults = defaultsForFormat("glasshouse");
+  const panelColor = c.panelColor;
+  const lightGlass = luminance(panelColor) > 0.6;
+  const accent = lightGlass ? mixColor(c.accentColor, "#1d1318", 0.88) : c.accentColor;
+  const ink = lightGlass && luminance(c.textColor) > 0.55 ? "#1d1318" : c.textColor;
+  const subInk = colorWithAlpha(ink, 0.72);
+  const coin = colorWithAlpha(lightGlass ? mixColor(panelColor, "#1d1318", 0.82) : shadeColor(panelColor, -0.48), 0.9);
   const panel = { x: 62, y: 896, w: 956, h: 420, r: 28 };
 
   const homeRaw = String(data.homeFullName || "").trim().toLocaleUpperCase();
@@ -989,8 +1062,8 @@ function layoutGlasshouse(ctx, data, W, H, c) {
   const homeName = fitTeamName(homeRaw);
   const awayName = fitTeamName(awayRaw);
   const teamNames = {
-    home: { text: homeName, dy: 84, tracking: 1.2, font: nameFont, fill: text },
-    away: { text: awayName, dy: 84, tracking: 1.2, font: nameFont, fill: text },
+    home: { text: homeName, dy: 84, tracking: 1.2, font: nameFont, fill: ink },
+    away: { text: awayName, dy: 84, tracking: 1.2, font: nameFont, fill: ink },
   };
 
   const scoreStr = data.hasScore ? `${data.homeNum} - ${data.awayNum}` : "VS";
@@ -1004,7 +1077,7 @@ function layoutGlasshouse(ctx, data, W, H, c) {
     baseline: Math.round(scoreCy + sf.size * 0.36),
     font,
     weight: 800,
-    fill: text,
+    fill: ink,
     shadow: { color: "rgba(0,0,0,0.38)", blur: 18, y: 5 },
     item: { cx: W / 2, cy: scoreCy, w: sf.width, h: sf.size * 0.72 },
   };
@@ -1051,7 +1124,8 @@ function layoutGlasshouse(ctx, data, W, H, c) {
     extra: {
       font,
       ink,
-      timeColor: ink === "#ffffff" ? "rgba(255,255,255,0.76)" : "#6f5c63",
+      timeColor: subInk,
+      coin,
       leftIconX: 164,
       rightIconX: W - 164,
       leftTextX: 192,
@@ -1076,8 +1150,8 @@ function layoutGlasshouse(ctx, data, W, H, c) {
           w: 138,
           h: 138,
           r: 20,
-          fill: "rgba(22, 12, 18, 0.46)",
-          stroke: "rgba(255,255,255,0.55)",
+          fill: colorWithAlpha(shadeColor(panelColor, -0.45), 0.5),
+          stroke: colorWithAlpha(ink, 0.45),
         },
       };
     }
@@ -1101,13 +1175,15 @@ function layoutGlasshouse(ctx, data, W, H, c) {
     theme: {
       font,
       accent,
-      text,
+      text: c.textColor,
       ink,
-      panel: panelCustom ? c.panelColor : null,
+      subInk,
+      panel: panelColor,
       panelOpacity: c.panelOpacity,
-      panelCustom,
+      panelCustom: panelColor !== defaults.panelColor,
+      lightGlass,
     },
-    base: { from: "#22101a", to: "#0c070c" },
+    base: { from: "#3b1322", to: "#12060b" },
     watermark: { x: 56, y: 66 },
   };
 }
@@ -1116,9 +1192,10 @@ function layoutGlasshouse(ctx, data, W, H, c) {
 // around a centred league mark.
 function layoutScorebar(ctx, data, W, H, c) {
   const font = designFont(c, "scorebar");
-  const accent = customOr(c, "accentColor", "#d7f235");
-  const text = customOr(c, "textColor", "#ffffff");
-  const panel = customOr(c, "panelColor", "#16161a");
+  const accent = c.accentColor;
+  const text = c.textColor;
+  const panel = c.panelColor;
+  const fadeColor = c.fadeFromCrest ? data.winnerColor : c.secondaryColor;
   const bar = { x: 108, y: 932, w: 864, h: 196, r: 20, dividers: [366, W - 366] };
   const scoreCy = bar.y + bar.h / 2;
 
@@ -1209,8 +1286,11 @@ function layoutScorebar(ctx, data, W, H, c) {
     },
     scorers,
     teams: null,
-    theme: { font, accent, text, panel, panelOpacity: c.panelOpacity },
-    base: { from: "#141719", to: "#070809" },
+    theme: {
+      font, accent, text, panel, panelOpacity: c.panelOpacity,
+      fadeColor, fadeFromCrest: c.fadeFromCrest,
+    },
+    base: { from: "#17191c", to: "#08090a" },
     watermark: { x: 56, y: 66 },
   };
 }
@@ -1220,13 +1300,12 @@ function layoutScorebar(ctx, data, W, H, c) {
 function layoutCrestline(ctx, data, W, H, c) {
   const font = designFont(c, "crestline");
   const serifFont = c.font === DEFAULT_CUSTOMIZATION.font ? SERIF_FONT : font;
-  const accent = customOr(c, "accentColor", "#d92f2a");
-  const text = customOr(c, "textColor", "#ffffff");
-  const panel = customOr(c, "panelColor", "#0c0608");
+  const defaults = defaultsForFormat("crestline");
+  const accent = c.accentColor;
+  const text = c.textColor;
+  const panel = c.panelColor;
   const tileCy = 982;
-  const tileFill = c.panelColor !== DEFAULT_CUSTOMIZATION.panelColor
-    ? colorWithAlpha(c.panelColor, Math.max(0.35, Math.min(0.85, c.panelOpacity + 0.1)))
-    : "rgba(12, 8, 10, 0.42)";
+  const tileFill = colorWithAlpha(panel, Math.max(0.12, Math.min(0.92, c.panelOpacity)));
 
   let score = null;
   let emblem = null;
@@ -1346,24 +1425,27 @@ function layoutCrestline(ctx, data, W, H, c) {
     },
     scorers,
     teams: null,
-    theme: { font, accent, text, panel, panelOpacity: c.panelOpacity },
+    theme: {
+      font, accent, text, panel, panelOpacity: c.panelOpacity,
+      panelCustom: panel !== defaults.panelColor,
+    },
     base: { from: "#1c0a0e", to: "#080405" },
     watermark: { x: 56, y: 66 },
   };
 }
 
 export function computeCardLayout({ ctx, state, W, H, label }) {
-  const customization = getCustomization(state);
+  const format = activeFormat(state);
+  const customization = getCustomization(state, format);
   FONT = fontFamilyFor(customization.font);
   const data = cardData(state, label);
-  const format = activeFormat(state);
   if (format === "matchday") return layoutMatchday(ctx, data, W, H, customization);
   if (format === "golazo") return layoutGolazo(ctx, data, W, H, customization);
   if (format === "glasshouse") return layoutGlasshouse(ctx, data, W, H, customization);
   if (format === "scorebar") return layoutScorebar(ctx, data, W, H, customization);
   if (format === "crestline") return layoutCrestline(ctx, data, W, H, customization);
-  if (["fulltime", "pitchside", "spotlight", "derby"].includes(format)) {
-    return layoutFullTime(ctx, data, W, H, format);
+  if (format === "fulltime" || format === "derby") {
+    return layoutFullTime(ctx, data, W, H, format, customization);
   }
   return layoutClassic(ctx, data, W, H, format);
 }

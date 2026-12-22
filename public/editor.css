@@ -357,6 +357,14 @@
   background: var(--editor-surface);
   cursor: pointer;
 }
+.editor-style-controls > .editor-color-grid {
+  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+}
+.editor-preset.active {
+  border-color: rgba(244, 174, 63, 0.75);
+  background: rgba(244, 174, 63, 0.12);
+  color: #ffe3ad;
+}
 .editor-toggle-copy { display: grid; gap: 3px; }
 .editor-toggle input {
   position: absolute;

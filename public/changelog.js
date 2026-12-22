@@ -1,4 +1,4 @@
-export const CHANGELOG_VERSION = "1.3.0-beta.1";
+export const CHANGELOG_VERSION = "1.3.0-beta.2";
 
 const STORAGE_KEY = "fsrm_seen_changelog_version";
 

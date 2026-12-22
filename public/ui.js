@@ -5,7 +5,7 @@ import { initAuth } from "./auth-ui.js";
 import { initLayoutEditor } from "./layout-ui.js";
 import { initDesignPicker } from "./design-ui.js";
 import { initCardEditor } from "./editor-ui.js";
-import { normalizeCustomization } from "./customization.js";
+import { defaultsForFormat, normalizeCustomization } from "./customization.js";
 import { initChangelog } from "./changelog.js";
 import { enhancePhoto, makeCanvas } from "./photo.js";
 import { createBgUI } from "./bg-ui.js";
@@ -375,6 +375,7 @@ function snapshot() {
     format: state.format || "classic",
     layout: clone(state.layout || {}),
     designLayouts: clone(state.designLayouts || {}),
+    designCustomizations: clone(state.designCustomizations || {}),
     customization: normalizeCustomization(state.customization),
     photo: historyPhoto(),
     zoom: Number(state.zoom) || 1,
@@ -508,7 +509,38 @@ async function restoreRecord(rec) {
         }
       }
     }
-    state.customization = normalizeCustomization(rec.customization);
+    state.designCustomizations = {};
+    if (rec.designCustomizations && typeof rec.designCustomizations === "object") {
+      for (const [id, saved] of Object.entries(rec.designCustomizations)) {
+        if (isFormatId(id) && saved && typeof saved === "object") {
+          state.designCustomizations[id] = normalizeCustomization(saved, id);
+        }
+      }
+    }
+    // Older saves kept one shared customization. Carry over only the values
+    // that were changed from the old defaults, into the saved design.
+    if (!Object.keys(state.designCustomizations).length && !removedDesign && rec.customization && typeof rec.customization === "object") {
+      const oldDefaults = {
+        backgroundColor: "#0d1a14", panelColor: "#08080c", accentColor: "#f4ae3f", textColor: "#ffffff",
+        homeColor: "#3d855c", awayColor: "#1c5b3d", overlay: 0.24, panelOpacity: 0.44,
+        label: "FULL TIME", font: "pt-sans", showLeagueLogo: true,
+      };
+      const changed = {};
+      for (const key of Object.keys(oldDefaults)) {
+        if (rec.customization[key] !== undefined && rec.customization[key] !== oldDefaults[key]) {
+          changed[key] = rec.customization[key];
+        }
+      }
+      if (Object.keys(changed).length) {
+        state.designCustomizations[state.format] = normalizeCustomization(
+          { ...defaultsForFormat(state.format), ...changed }, state.format,
+        );
+      }
+    }
+    if (!state.designCustomizations[state.format]) {
+      state.designCustomizations[state.format] = defaultsForFormat(state.format);
+    }
+    state.customization = state.designCustomizations[state.format];
     state.logos = { home: null, away: null };
     state.logosAlt = { home: null, away: null };
     state.leagueLogo = null;

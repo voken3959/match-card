@@ -21,9 +21,11 @@ const LAYOUT_MAX_SCALE = 3.5;
 const LAYOUT_EDGE = 18;
 
 function crestDrawSize(img, box) {
-  if (!img || !img.naturalWidth) return { w: box, h: box };
-  const r = Math.min(box / img.naturalWidth, box / img.naturalHeight);
-  return { w: img.naturalWidth * r, h: img.naturalHeight * r };
+  const iw = img ? Number(img.naturalWidth || img.width || 0) : 0;
+  const ih = img ? Number(img.naturalHeight || img.height || 0) : 0;
+  if (!iw || !ih) return { w: box, h: box };
+  const r = Math.min(box / iw, box / ih);
+  return { w: iw * r, h: ih * r };
 }
 
 function measureTracked(ctx, text, tracking, font) {

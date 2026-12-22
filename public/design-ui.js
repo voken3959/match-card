@@ -98,6 +98,10 @@ export function initDesignPicker({ state, render }) {
       return;
     }
     if (!state.designLayouts) state.designLayouts = {};
+    if (!state.designCustomizations || typeof state.designCustomizations !== "object") {
+      state.designCustomizations = {};
+    }
+    if (!state.designCustomizations[id]) state.designCustomizations[id] = {};
     if (state.layout && Object.keys(state.layout).length) state.designLayouts[state.format] = state.layout;
     else delete state.designLayouts[state.format];
     state.format = id;
@@ -134,7 +138,9 @@ export function initDesignPicker({ state, render }) {
     bar.hidden = false;
     const premium = state.premium === true;
     if (!premium) {
-      if (isPremiumFormat(state.format)) state.format = "classic";
+      if (isPremiumFormat(state.format) || !FORMATS.some((format) => format.id === state.format)) {
+        state.format = "classic";
+      }
       state.layout = {};
       state.designLayouts = {};
     }

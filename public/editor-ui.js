@@ -1,9 +1,20 @@
-import { DEFAULT_CUSTOMIZATION, EDITOR_PRESETS, FONT_FAMILIES, normalizeCustomization } from "./customization.js";
-import { hasSignatureFont } from "./formats.js";
+import {
+  FORMAT_PRESETS, FORMAT_STYLE, FONT_FAMILIES,
+  defaultsForFormat, normalizeCustomization,
+} from "./customization.js";
+import { hasSignatureFont, winnerCrestColor } from "./formats.js";
 import { openPremium } from "./auth-ui.js";
 import { renderTo } from "./app.js";
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+const SIGNATURE_KEYS = [
+  "backgroundColor", "panelColor", "accentColor", "textColor", "homeColor", "awayColor",
+  "splitHomeColor", "splitAwayColor", "secondaryColor", "accentFromCrest", "fadeFromCrest",
+];
+
+function styleSignature(c) {
+  return JSON.stringify(SIGNATURE_KEYS.map((key) => c[key]));
+}
 
 export function initCardEditor({ state, render, getLayoutItems, W, H }) {
   const root = document.getElementById("cardEditor");
@@ -14,22 +25,15 @@ export function initCardEditor({ state, render, getLayoutItems, W, H }) {
     close: document.getElementById("editorClose"),
     tabs: [...root.querySelectorAll("[data-editor-tab]")],
     panels: [...root.querySelectorAll("[data-editor-panel]")],
-    backgroundColor: document.getElementById("editorBackgroundColor"),
-    panelColor: document.getElementById("editorPanelColor"),
-    accentColor: document.getElementById("editorAccentColor"),
-    textColor: document.getElementById("editorTextColor"),
-    homeColor: document.getElementById("editorHomeColor"),
-    awayColor: document.getElementById("editorAwayColor"),
-    teamColors: document.getElementById("editorTeamColors"),
+    presets: document.getElementById("editorPresets"),
+    styleControls: document.getElementById("editorStyleControls"),
+    styleTitle: document.getElementById("editorStyleTitle"),
+    styleDescription: document.getElementById("editorStyleDescription"),
     preview: document.getElementById("editorPreview"),
     font: document.getElementById("editorFont"),
-    panelOpacity: document.getElementById("editorPanelOpacity"),
-    overlay: document.getElementById("editorOverlay"),
     label: document.getElementById("editorLabel"),
     showLeagueLogo: document.getElementById("editorShowLeagueLogo"),
     scoreScale: document.getElementById("editorScoreScale"),
-    panelOpacityValue: document.getElementById("editorPanelOpacityValue"),
-    overlayValue: document.getElementById("editorOverlayValue"),
     scoreScaleValue: document.getElementById("editorScoreScaleValue"),
     layoutButton: document.getElementById("editorLayoutButton"),
     resetLayoutButton: document.getElementById("editorResetLayoutButton"),
@@ -37,15 +41,196 @@ export function initCardEditor({ state, render, getLayoutItems, W, H }) {
   };
   let expanded = false;
   let activeTab = "style";
+  let renderedFormat = null;
+  let presetButtons = [];
+  let colorInputs = new Map();
+  let toggleInputs = new Map();
+  let rangeInputs = new Map();
+
+  function currentFormat() {
+    return state.format || "classic";
+  }
 
   function customization() {
-    state.customization = normalizeCustomization(state.customization);
-    return state.customization;
+    const format = currentFormat();
+    if (!state.designCustomizations || typeof state.designCustomizations !== "object") {
+      state.designCustomizations = {};
+    }
+    const c = normalizeCustomization(state.designCustomizations[format], format);
+    state.customization = c;
+    return c;
+  }
+
+  function saveCustomization(value) {
+    const format = currentFormat();
+    if (!state.designCustomizations || typeof state.designCustomizations !== "object") {
+      state.designCustomizations = {};
+    }
+    const c = normalizeCustomization(value, format);
+    state.designCustomizations[format] = c;
+    state.customization = c;
+    return c;
   }
 
   function setCustomization(key, value) {
-    state.customization = normalizeCustomization({ ...customization(), [key]: value });
+    saveCustomization({ ...customization(), [key]: value });
     render();
+  }
+
+  function autoColor(item, c) {
+    if (item.autoKey && c[item.autoKey] && (item.key === "accentColor" || item.key === "secondaryColor")) {
+      return winnerCrestColor(state, c[item.key]);
+    }
+    return c[item.key];
+  }
+
+  function presetValues(format, preset) {
+    const values = preset.id === "original" ? {} : preset.values;
+    return normalizeCustomization({ ...defaultsForFormat(format), ...values }, format);
+  }
+
+  // A colour preset changes colours only. Type, label, league logo, shading and
+  // strength stay as the user set them.
+  function applyPreset(format, preset) {
+    const base = defaultsForFormat(format);
+    const next = { ...customization() };
+    for (const key of SIGNATURE_KEYS) next[key] = base[key];
+    if (preset.id !== "original") Object.assign(next, preset.values);
+    saveCustomization(next);
+  }
+
+  function paintSwatch(swatch, format, preset) {
+    const eff = presetValues(format, preset);
+    let accent = eff.accentColor;
+    if (format === "matchday" && eff.accentFromCrest) accent = winnerCrestColor(state, eff.accentColor);
+    swatch.style.setProperty("--swatch-bg", eff.backgroundColor);
+    swatch.style.setProperty("--swatch-panel", eff.panelColor);
+    swatch.style.setProperty("--swatch-accent", accent);
+  }
+
+  function buildPresets(format) {
+    controls.presets.replaceChildren();
+    presetButtons = [];
+    const list = FORMAT_PRESETS[format] || FORMAT_PRESETS.classic;
+    for (const preset of list) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "editor-preset";
+      btn.dataset.presetId = preset.id;
+      btn.setAttribute("aria-label", `${preset.label} preset`);
+      const swatch = document.createElement("span");
+      swatch.className = "preset-swatch";
+      swatch.setAttribute("aria-hidden", "true");
+      paintSwatch(swatch, format, preset);
+      const label = document.createElement("span");
+      label.textContent = preset.label;
+      btn.append(swatch, label);
+      btn.addEventListener("click", () => {
+        applyPreset(format, preset);
+        render();
+      });
+      controls.presets.append(btn);
+      presetButtons.push({ btn, preset, swatch });
+    }
+  }
+
+  function buildStyleControls(format) {
+    const schema = FORMAT_STYLE[format] || FORMAT_STYLE.classic;
+    controls.styleTitle.textContent = schema.title;
+    controls.styleDescription.textContent = schema.description;
+    controls.styleControls.replaceChildren();
+    colorInputs = new Map();
+    toggleInputs = new Map();
+    rangeInputs = new Map();
+
+    const grid = document.createElement("div");
+    grid.className = "editor-color-grid";
+    for (const item of schema.colors) {
+      const id = `editorField-${item.key}`;
+      const field = document.createElement("label");
+      field.className = "editor-field editor-color-field";
+      field.setAttribute("for", id);
+      const title = document.createElement("span");
+      title.className = "editor-field-title";
+      title.textContent = item.label;
+      const hint = document.createElement("span");
+      hint.className = "editor-field-hint";
+      hint.textContent = item.hint;
+      const input = document.createElement("input");
+      input.type = "color";
+      input.id = id;
+      input.value = "#000000";
+      input.addEventListener("input", () => {
+        const patch = { [item.key]: input.value };
+        if (item.autoKey) patch[item.autoKey] = false;
+        saveCustomization({ ...customization(), ...patch });
+        render();
+      });
+      field.append(title, hint, input);
+      grid.append(field);
+      colorInputs.set(item.key, { input, item });
+    }
+    controls.styleControls.append(grid);
+
+    for (const item of schema.toggles || []) {
+      const id = `editorToggle-${item.key}`;
+      const field = document.createElement("label");
+      field.className = "editor-toggle";
+      field.setAttribute("for", id);
+      const copy = document.createElement("span");
+      copy.className = "editor-toggle-copy";
+      const title = document.createElement("span");
+      title.className = "editor-field-title";
+      title.textContent = item.label;
+      const hint = document.createElement("span");
+      hint.className = "editor-field-hint";
+      hint.textContent = item.hint;
+      copy.append(title, hint);
+      const input = document.createElement("input");
+      input.type = "checkbox";
+      input.id = id;
+      const swatch = document.createElement("span");
+      swatch.className = "editor-switch";
+      swatch.setAttribute("aria-hidden", "true");
+      input.addEventListener("change", () => {
+        saveCustomization({ ...customization(), [item.key]: input.checked });
+        render();
+      });
+      field.append(copy, input, swatch);
+      controls.styleControls.append(field);
+      toggleInputs.set(item.key, { input, item });
+    }
+
+    for (const item of schema.ranges || []) {
+      const id = `editorField-${item.key}`;
+      const wrap = document.createElement("div");
+      wrap.className = "editor-range-field";
+      const head = document.createElement("div");
+      head.className = "editor-range-heading";
+      const label = document.createElement("label");
+      label.setAttribute("for", id);
+      label.textContent = item.label;
+      const out = document.createElement("output");
+      out.setAttribute("for", id);
+      out.id = `${id}Value`;
+      head.append(label, out);
+      const input = document.createElement("input");
+      input.type = "range";
+      input.id = id;
+      input.min = String(item.min);
+      input.max = String(item.max);
+      input.step = "1";
+      const hint = document.createElement("p");
+      hint.className = "editor-field-hint";
+      hint.textContent = item.hint;
+      input.addEventListener("input", () => {
+        saveCustomization({ ...customization(), [item.key]: Number(input.value) / 100 });
+        render();
+      });
+      wrap.append(head, input, hint);
+      controls.styleControls.append(wrap);
+      rangeInputs.set(item.key, { input, out, item });
+    }
   }
 
   function setTab(id, focus = false) {
@@ -67,6 +252,7 @@ export function initCardEditor({ state, render, getLayoutItems, W, H }) {
       openButton.hidden = true;
       root.hidden = true;
       openButton.setAttribute("aria-expanded", "false");
+      renderedFormat = null;
       return;
     }
     openButton.hidden = false;
@@ -75,30 +261,52 @@ export function initCardEditor({ state, render, getLayoutItems, W, H }) {
     root.hidden = !expanded || state.premium !== true;
     if (root.hidden) return;
 
-    renderTo(controls.preview);
-    const c = customization();
-    controls.backgroundColor.value = c.backgroundColor;
-    controls.panelColor.value = c.panelColor;
-    controls.accentColor.value = c.accentColor;
-    controls.textColor.value = c.textColor;
-    const splitFormat = state.format === "split";
-    controls.homeColor.value = splitFormat ? c.splitHomeColor : c.homeColor;
-    controls.awayColor.value = splitFormat ? c.splitAwayColor : c.awayColor;
-    controls.teamColors.hidden = state.format !== "pitchside" && !splitFormat;
-    const signature = hasSignatureFont(state.format);
-    const signatureOption = controls.font.querySelector('option[value="signature"]');
-    if (signatureOption) {
-      signatureOption.hidden = !signature;
-      signatureOption.disabled = !signature;
+    const format = currentFormat();
+    if (renderedFormat !== format) {
+      renderedFormat = format;
+      buildPresets(format);
+      buildStyleControls(format);
     }
-    controls.font.value = signature && c.font === DEFAULT_CUSTOMIZATION.font ? "signature" : c.font;
-    controls.panelOpacity.value = String(Math.round(c.panelOpacity * 100));
-    controls.overlay.value = String(Math.round(c.overlay * 100));
+    const c = customization();
+    renderTo(controls.preview);
+
+    const signature = hasSignatureFont(format);
+    const ptOption = controls.font.querySelector('option[value="pt-sans"]');
+    const sigOption = controls.font.querySelector('option[value="signature"]');
+    if (ptOption) {
+      ptOption.hidden = signature;
+      ptOption.disabled = signature;
+    }
+    if (sigOption) {
+      sigOption.hidden = !signature;
+      sigOption.disabled = !signature;
+    }
+    controls.font.value = signature
+      ? (c.font === "space-grotesk" ? "space-grotesk" : "signature")
+      : (c.font === "space-grotesk" ? "space-grotesk" : "pt-sans");
+
+    for (const [key, { input, item }] of colorInputs) {
+      input.value = autoColor(item, c);
+    }
+    for (const [key, { input }] of toggleInputs) {
+      input.checked = Boolean(c[key]);
+    }
+    for (const [key, { input, out, item }] of rangeInputs) {
+      const pct = Math.round(c[key] * 100);
+      input.value = String(pct);
+      out.value = `${pct}%`;
+    }
+
+    const currentStyle = styleSignature(c);
+    for (const entry of presetButtons) {
+      paintSwatch(entry.swatch, format, entry.preset);
+      const on = styleSignature(presetValues(format, entry.preset)) === currentStyle;
+      entry.btn.classList.toggle("active", on);
+      entry.btn.setAttribute("aria-pressed", String(on));
+    }
+
     controls.label.value = c.label;
     controls.showLeagueLogo.checked = c.showLeagueLogo;
-    controls.panelOpacityValue.value = `${Math.round(c.panelOpacity * 100)}%`;
-    controls.overlayValue.value = `${Math.round(c.overlay * 100)}%`;
-
     const score = getLayoutItems().find((item) => item.id === "score");
     const scale = score ? score.s : 1;
     controls.scoreScale.value = String(Math.round(clamp(scale, 0.5, 1.8) * 100));
@@ -134,38 +342,12 @@ export function initCardEditor({ state, render, getLayoutItems, W, H }) {
     });
   }
 
-  for (const button of root.querySelectorAll("[data-editor-preset]")) {
-    button.addEventListener("click", () => {
-      const preset = EDITOR_PRESETS[button.dataset.editorPreset];
-      if (!preset) return;
-      state.customization = normalizeCustomization({ ...customization(), ...preset });
-      render();
-    });
-  }
-
-  for (const key of ["backgroundColor", "panelColor", "accentColor", "textColor"]) {
-    controls[key].addEventListener("input", () => setCustomization(key, controls[key].value));
-  }
-  for (const key of ["homeColor", "awayColor"]) {
-    controls[key].addEventListener("input", () => {
-      const customizationKey = state.format === "split"
-        ? `split${key === "homeColor" ? "Home" : "Away"}Color`
-        : key;
-      setCustomization(customizationKey, controls[key].value);
-    });
-  }
-  controls.panelOpacity.addEventListener("input", () => {
-    setCustomization("panelOpacity", Number(controls.panelOpacity.value) / 100);
-  });
-  controls.overlay.addEventListener("input", () => {
-    setCustomization("overlay", Number(controls.overlay.value) / 100);
-  });
   controls.label.addEventListener("input", () => setCustomization("label", controls.label.value));
   controls.showLeagueLogo.addEventListener("change", () => {
     setCustomization("showLeagueLogo", controls.showLeagueLogo.checked);
   });
   controls.font.addEventListener("change", async () => {
-    const chosen = controls.font.value === "signature" ? DEFAULT_CUSTOMIZATION.font : controls.font.value;
+    const chosen = controls.font.value === "signature" ? "pt-sans" : controls.font.value;
     setCustomization("font", chosen);
     await document.fonts.load(`700 80px ${FONT_FAMILIES[chosen]}`);
     render();
@@ -188,7 +370,7 @@ export function initCardEditor({ state, render, getLayoutItems, W, H }) {
     if (!reset.hidden) reset.click();
   });
   controls.resetAppearanceButton.addEventListener("click", () => {
-    state.customization = { ...DEFAULT_CUSTOMIZATION };
+    saveCustomization(defaultsForFormat(currentFormat()));
     render();
   });
 
