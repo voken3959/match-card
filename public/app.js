@@ -300,7 +300,9 @@ function drawSplitPanel(panel) {
   ctx.fillStyle = customPanel ? colorWithAlpha(c.panelColor, c.panelOpacity) : base;
   ctx.fillRect(panel.x, panel.y, panel.w, panel.h);
 
-  ctx.fillStyle = customPanel ? colorWithAlpha(c.accentColor, 0.28) : "rgba(55, 116, 164, 0.28)";
+  ctx.fillStyle = c.splitHomeColor !== DEFAULT_CUSTOMIZATION.splitHomeColor
+    ? colorWithAlpha(c.splitHomeColor, c.panelOpacity)
+    : customPanel ? colorWithAlpha(c.accentColor, 0.28) : "rgba(55, 116, 164, 0.28)";
   ctx.beginPath();
   ctx.moveTo(panel.x, panel.y);
   ctx.lineTo(W * 0.54, panel.y);
@@ -309,7 +311,9 @@ function drawSplitPanel(panel) {
   ctx.closePath();
   ctx.fill();
 
-  ctx.fillStyle = customPanel ? colorWithAlpha(c.accentColor, 0.18) : "rgba(166, 68, 96, 0.28)";
+  ctx.fillStyle = c.splitAwayColor !== DEFAULT_CUSTOMIZATION.splitAwayColor
+    ? colorWithAlpha(c.splitAwayColor, c.panelOpacity)
+    : customPanel ? colorWithAlpha(c.accentColor, 0.18) : "rgba(166, 68, 96, 0.28)";
   ctx.beginPath();
   ctx.moveTo(W * 0.54, panel.y);
   ctx.lineTo(panel.x + panel.w, panel.y);
@@ -375,7 +379,7 @@ function drawWave(wave) {
   ctx.fill();
   if (style === "pitchside") {
     if (c.homeColor !== DEFAULT_CUSTOMIZATION.homeColor) {
-      ctx.fillStyle = colorWithAlpha(c.homeColor, 0.86);
+      ctx.fillStyle = colorWithAlpha(c.homeColor, c.panelOpacity);
       ctx.beginPath();
       ctx.moveTo(0, topLeft);
       ctx.lineTo(W * 0.54, topRight);
@@ -385,7 +389,7 @@ function drawWave(wave) {
       ctx.fill();
     }
     if (c.awayColor !== DEFAULT_CUSTOMIZATION.awayColor) {
-      ctx.fillStyle = colorWithAlpha(c.awayColor, 0.86);
+      ctx.fillStyle = colorWithAlpha(c.awayColor, c.panelOpacity);
       ctx.beginPath();
       ctx.moveTo(W * 0.54, topRight);
       ctx.lineTo(W, topRight);

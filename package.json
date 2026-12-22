@@ -1,7 +1,7 @@
 {
   "name": "match-card",
   "version": "1.0.0",
-  "description": "Turn a football match link or fixture into a share-ready score card PNG.",
+  "description": "Turn a football match link or fixture into a share-ready score design PNG.",
   "main": "index.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",

@@ -5,6 +5,8 @@ export const DEFAULT_CUSTOMIZATION = Object.freeze({
   textColor: "#ffffff",
   homeColor: "#3d855c",
   awayColor: "#1c5b3d",
+  splitHomeColor: "#3774a4",
+  splitAwayColor: "#a64460",
   font: "pt-sans",
   panelOpacity: 0.44,
   overlay: 0.24,
@@ -49,7 +51,10 @@ const HEX_COLOR = /^#[\da-f]{6}$/i;
 export function normalizeCustomization(value) {
   const source = value && typeof value === "object" ? value : {};
   const result = { ...DEFAULT_CUSTOMIZATION };
-  for (const key of ["backgroundColor", "panelColor", "accentColor", "textColor", "homeColor", "awayColor"]) {
+  for (const key of [
+    "backgroundColor", "panelColor", "accentColor", "textColor",
+    "homeColor", "awayColor", "splitHomeColor", "splitAwayColor",
+  ]) {
     if (typeof source[key] === "string" && HEX_COLOR.test(source[key])) {
       result[key] = source[key].toLowerCase();
     }

@@ -4,7 +4,7 @@ import { openPremium } from "./auth-ui.js";
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
-// Snap grid settings stay in the browser between visits. The step is in card pixels.
+// Snap grid settings stay in the browser between visits. The step is in design pixels.
 const SNAP_KEY = "fsrm.layoutSnap";
 const SNAP_MIN = 4;
 const SNAP_MAX = 200;
@@ -109,8 +109,8 @@ export function initLayoutEditor({ canvas, state, W, H, getLayoutItems, render }
       lay.edit.textContent = "Use with Premium";
       lay.edit.classList.remove("premium", "primary");
       lay.edit.classList.add("ghost");
-      lay.edit.setAttribute("aria-label", "Use with Premium to move and resize any part of the card");
-      lay.hint.textContent = "Move and resize any part of the card.";
+      lay.edit.setAttribute("aria-label", "Use with Premium to move and resize any part of the design");
+      lay.hint.textContent = "Move and resize any part of the design.";
       lay.reset.hidden = true;
       lay.bar.classList.remove("editing");
       lay.snap.hidden = true;
@@ -126,7 +126,7 @@ export function initLayoutEditor({ canvas, state, W, H, getLayoutItems, render }
     lay.edit.classList.toggle("ghost", !layoutEditing);
     lay.hint.textContent = layoutEditing
       ? "Drag a part to move it. Drag the corner dot to resize."
-      : "Move and resize any part of the card.";
+      : "Move and resize any part of the design.";
     lay.reset.hidden = !layoutEditing || !hasCustomLayout();
     lay.bar.classList.toggle("editing", layoutEditing);
     lay.snap.hidden = !layoutEditing;

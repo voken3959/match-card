@@ -227,7 +227,7 @@ async function resolve(raw) {
     state.matches = matches;
     await selectMatch(0);
     if (seq !== resolveSeq) return;
-    setStatus("ok", "Match found. Card ready.");
+    setStatus("ok", "Match found. Design ready.");
     scrollPreviewIntoView();
     const url = new URL(location.href);
     url.searchParams.set("q", query);
@@ -238,7 +238,7 @@ async function resolve(raw) {
   } finally {
     if (seq === resolveSeq) {
       els.go.disabled = false;
-      els.go.textContent = "Make card";
+      els.go.textContent = "Create design";
     }
   }
 }
@@ -318,7 +318,7 @@ function clone(value) {
 }
 
 function recordTitle(m) {
-  if (!m || !m.home || !m.away) return "Match card";
+  if (!m || !m.home || !m.away) return "Match design";
   const h = m.home.short || m.home.name || "Home";
   const a = m.away.short || m.away.name || "Away";
   if (m.homeScore != null && m.awayScore != null) return `${h} ${m.homeScore}–${m.awayScore} ${a}`;
@@ -422,7 +422,7 @@ async function saveCurrent() {
     if (token === recordToken && newId != null) activeRecordId = newId;
     await renderHistory();
   } catch {
-    // History is best effort; the card still works without it.
+    // History is best effort; the design still works without it.
   } finally {
     saving = false;
     if (saveAgain) {
@@ -455,7 +455,7 @@ async function renderHistory() {
       const im = document.createElement("img");
       im.className = "hist-thumb";
       im.src = rec.thumb;
-      im.alt = `Card: ${title}`;
+      im.alt = `Design: ${title}`;
       im.draggable = false;
       b.append(im);
     }
@@ -551,7 +551,7 @@ async function restoreRecord(rec) {
     render();
     scrollPreviewIntoView();
   } catch {
-    // Keep the current card if this record cannot be restored.
+    // Keep the current design if this record cannot be restored.
   } finally {
     restoring = false;
   }
