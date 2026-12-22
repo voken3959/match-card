@@ -1,53 +1,130 @@
-/* Card design picker: Classic is free, the Full Time design needs Premium. */
+/* Design gallery with live previews for every available template. */
 import { FORMATS, isPremiumFormat } from "./formats.js";
 import { openPremium } from "./auth-ui.js";
-import { iconSvg } from "./icons.js";
+import { renderFormatPreview } from "./app.js";
 
 export function initDesignPicker({ state, render }) {
   const bar = document.getElementById("formatBar");
-  const opts = document.getElementById("formatOpts");
+  const currentName = document.getElementById("formatCurrentName");
+  const browse = document.getElementById("designBrowseBtn");
+  const count = document.getElementById("designCount");
   const note = document.getElementById("formatPremium");
-  if (!bar || !opts) return () => {};
+  const dialog = document.getElementById("designGalleryDialog");
+  const close = document.getElementById("designGalleryClose");
+  const grid = document.getElementById("designGalleryGrid");
+  const search = document.getElementById("designGallerySearch");
+  const filters = document.getElementById("designGalleryFilters");
+  const empty = document.getElementById("designGalleryEmpty");
+  const resultCount = document.getElementById("designGalleryCount");
+  if (!bar || !browse || !dialog || !grid) return () => {};
 
-  function build() {
-    opts.innerHTML = "";
-    for (const f of FORMATS) {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.className = "fmt-btn";
-      b.dataset.fmt = f.id;
-      const glyph = document.createElement("span");
-      glyph.className = "fmt-glyph";
-      glyph.setAttribute("aria-hidden", "true");
+  const freeCount = FORMATS.filter((format) => !format.premium).length;
+  const premiumCount = FORMATS.length - freeCount;
+  let activeFilter = "all";
+
+  function applyFilters() {
+    const query = search?.value.trim().toLocaleLowerCase() || "";
+    let visible = 0;
+    for (const card of grid.querySelectorAll(".design-gallery-card")) {
+      const matchesFilter = activeFilter === "all" || card.dataset.access === activeFilter;
+      const matchesQuery = !query || card.dataset.search.includes(query);
+      card.hidden = !matchesFilter || !matchesQuery;
+      if (!card.hidden) visible += 1;
+    }
+    if (empty) empty.hidden = visible > 0;
+    if (resultCount) resultCount.textContent = `${visible} ${visible === 1 ? "design" : "designs"}`;
+  }
+
+  function buildGallery() {
+    grid.replaceChildren();
+    for (const format of FORMATS) {
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = "design-gallery-card";
+      card.dataset.design = format.id;
+      card.dataset.access = format.premium ? "premium" : "free";
+      card.dataset.search = `${format.name} ${format.hint}`.toLocaleLowerCase();
+      card.setAttribute("aria-pressed", "false");
+
+      const preview = document.createElement("canvas");
+      preview.className = "design-gallery-preview";
+      preview.width = 320;
+      preview.height = 400;
+      preview.setAttribute("aria-hidden", "true");
+
+      const details = document.createElement("span");
+      details.className = "design-gallery-details";
+      const heading = document.createElement("span");
+      heading.className = "design-gallery-heading";
       const name = document.createElement("span");
-      name.className = "fmt-name";
-      name.textContent = f.name;
-      const lock = document.createElement("span");
-      lock.className = "fmt-lock";
-      lock.setAttribute("aria-hidden", "true");
-      lock.innerHTML = iconSvg("lock", 12);
-      b.append(glyph, name, lock);
-      b.addEventListener("click", () => pick(f.id));
-      opts.append(b);
+      name.className = "design-gallery-name";
+      name.textContent = format.name;
+      const badge = document.createElement("span");
+      badge.className = `design-gallery-badge${format.premium ? " premium" : ""}`;
+      badge.textContent = format.premium ? "Premium" : "Free";
+      heading.append(name, badge);
+
+      const description = document.createElement("span");
+      description.className = "design-gallery-description";
+      description.textContent = format.hint.split(": ").slice(1).join(": ");
+      const action = document.createElement("span");
+      action.className = "design-gallery-action";
+      action.textContent = "Use design";
+      details.append(heading, description, action);
+      card.append(preview, details);
+      card.addEventListener("click", () => pick(format.id));
+      grid.append(card);
+    }
+    applyFilters();
+  }
+
+  function drawPreviews() {
+    for (const card of grid.querySelectorAll(".design-gallery-card")) {
+      const preview = card.querySelector("canvas");
+      if (preview) renderFormatPreview(card.dataset.design, preview);
     }
   }
 
   function pick(id) {
-    const info = FORMATS.find((f) => f.id === id);
+    const info = FORMATS.find((format) => format.id === id);
     if (!info) return;
     if (state.premium !== true && isPremiumFormat(id)) {
+      dialog.close();
       openPremium();
       return;
     }
-    if (state.format === id) return;
+    if (state.format === id) {
+      dialog.close();
+      return;
+    }
     if (!state.designLayouts) state.designLayouts = {};
     if (state.layout && Object.keys(state.layout).length) state.designLayouts[state.format] = state.layout;
     else delete state.designLayouts[state.format];
     state.format = id;
     const saved = state.designLayouts[id];
     state.layout = saved ? { ...saved } : {};
+    dialog.close();
     render();
   }
+
+  browse.addEventListener("click", () => {
+    drawPreviews();
+    if (!dialog.open) dialog.showModal();
+  });
+  close?.addEventListener("click", () => dialog.close());
+  search?.addEventListener("input", applyFilters);
+  filters?.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-design-filter]");
+    if (!button) return;
+    activeFilter = button.dataset.designFilter;
+    for (const option of filters.querySelectorAll("[data-design-filter]")) {
+      option.setAttribute("aria-pressed", option === button ? "true" : "false");
+    }
+    applyFilters();
+  });
+
+  buildGallery();
+  if (note) note.textContent = `${freeCount} free design${freeCount === 1 ? "" : "s"} · ${premiumCount} with Premium`;
 
   function sync() {
     if (!state.match) {
@@ -61,24 +138,18 @@ export function initDesignPicker({ state, render }) {
       state.layout = {};
       state.designLayouts = {};
     }
-    bar.classList.toggle("is-free", !premium);
-    if (note) {
-      note.textContent = "3 free designs · 7 more with Premium";
-      note.hidden = premium;
-    }
-    for (const b of opts.querySelectorAll(".fmt-btn")) {
-      const id = b.dataset.fmt;
-      const info = FORMATS.find((f) => f.id === id) || { hint: "" };
-      const on = id === (premium ? state.format : "classic");
-      const locked = !premium && info.premium;
-      b.classList.toggle("active", on);
-      b.classList.toggle("locked", locked);
-      b.setAttribute("aria-pressed", on ? "true" : "false");
-      b.setAttribute("aria-label", locked ? `${info.hint}. Premium design` : info.hint);
-      b.title = locked ? `${info.hint} (Premium)` : info.hint;
+    const selected = FORMATS.find((format) => format.id === state.format) || FORMATS[0];
+    if (currentName) currentName.textContent = selected.name;
+    if (count) count.textContent = `${FORMATS.length}`;
+    if (note) note.hidden = premium;
+    for (const card of grid.querySelectorAll(".design-gallery-card")) {
+      const selectedCard = card.dataset.design === selected.id;
+      card.classList.toggle("selected", selectedCard);
+      card.setAttribute("aria-pressed", selectedCard ? "true" : "false");
+      const action = card.querySelector(".design-gallery-action");
+      if (action) action.textContent = selectedCard ? "Currently selected" : "Use design";
     }
   }
 
-  build();
   return sync;
 }

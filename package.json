@@ -1,6 +1,6 @@
 {
   "name": "match-card",
-  "version": "1.1.0-beta.1",
+  "version": "1.2.0-beta.1",
   "description": "Turn a football match link or fixture into a share-ready score design PNG.",
   "main": "index.js",
   "scripts": {
