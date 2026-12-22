@@ -262,10 +262,62 @@ function drawPanel(panel) {
   ctx.restore();
 }
 
-// Full Time design: purple sheet with a slanted top edge across the bottom.
+function drawSplitPanel(panel) {
+  if (!panel) return;
+  ctx.save();
+  panelPath(panel, false);
+  ctx.clip();
+  const base = ctx.createLinearGradient(0, panel.y, 0, H);
+  base.addColorStop(0, "rgba(12, 19, 34, 0.9)");
+  base.addColorStop(1, "rgba(8, 10, 20, 0.96)");
+  ctx.fillStyle = base;
+  ctx.fillRect(panel.x, panel.y, panel.w, panel.h);
+
+  ctx.fillStyle = "rgba(55, 116, 164, 0.28)";
+  ctx.beginPath();
+  ctx.moveTo(panel.x, panel.y);
+  ctx.lineTo(W * 0.54, panel.y);
+  ctx.lineTo(W * 0.46, H);
+  ctx.lineTo(panel.x, H);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = "rgba(166, 68, 96, 0.28)";
+  ctx.beginPath();
+  ctx.moveTo(W * 0.54, panel.y);
+  ctx.lineTo(panel.x + panel.w, panel.y);
+  ctx.lineTo(panel.x + panel.w, H);
+  ctx.lineTo(W * 0.46, H);
+  ctx.closePath();
+  ctx.fill();
+
+  const center = ctx.createLinearGradient(W * 0.43, 0, W * 0.57, 0);
+  center.addColorStop(0, "rgba(7, 9, 17, 0)");
+  center.addColorStop(0.5, "rgba(7, 9, 17, 0.68)");
+  center.addColorStop(1, "rgba(7, 9, 17, 0)");
+  ctx.fillStyle = center;
+  ctx.fillRect(W * 0.42, panel.y, W * 0.16, panel.h);
+
+  ctx.strokeStyle = "rgba(255,255,255,0.2)";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(W / 2, panel.y + 24);
+  ctx.lineTo(W / 2, H - 24);
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.save();
+  ctx.strokeStyle = "rgba(255,255,255,0.9)";
+  ctx.lineWidth = 2.5;
+  panelPath(panel, true);
+  ctx.stroke();
+  ctx.restore();
+}
+
+// Full Time family: a themed, slanted sheet across the bottom.
 function drawWave(wave) {
   if (!wave) return;
-  const { topLeft, topRight } = wave;
+  const { topLeft, topRight, style = "fulltime" } = wave;
   ctx.save();
   ctx.beginPath();
   ctx.moveTo(0, topLeft);
@@ -273,21 +325,48 @@ function drawWave(wave) {
   ctx.lineTo(W, H);
   ctx.lineTo(0, H);
   ctx.closePath();
+  ctx.clip();
   const g = ctx.createLinearGradient(0, Math.min(topLeft, topRight), 0, H);
-  g.addColorStop(0, "rgba(112, 94, 196, 0.78)");
-  g.addColorStop(0.3, "rgba(70, 54, 148, 0.92)");
-  g.addColorStop(0.68, "rgba(42, 29, 102, 0.96)");
-  g.addColorStop(1, "rgba(21, 13, 56, 0.98)");
+  if (style === "pitchside") {
+    g.addColorStop(0, "rgba(61, 133, 92, 0.86)");
+    g.addColorStop(0.35, "rgba(28, 91, 61, 0.94)");
+    g.addColorStop(1, "rgba(9, 39, 29, 0.98)");
+  } else if (style === "spotlight") {
+    g.addColorStop(0, "rgba(191, 111, 54, 0.88)");
+    g.addColorStop(0.36, "rgba(123, 58, 60, 0.95)");
+    g.addColorStop(1, "rgba(39, 20, 43, 0.99)");
+  } else {
+    g.addColorStop(0, "rgba(112, 94, 196, 0.78)");
+    g.addColorStop(0.3, "rgba(70, 54, 148, 0.92)");
+    g.addColorStop(0.68, "rgba(42, 29, 102, 0.96)");
+    g.addColorStop(1, "rgba(21, 13, 56, 0.98)");
+  }
   ctx.fillStyle = g;
   ctx.fill();
-  // Soft light violet sheen over the right side of the sheet.
-  ctx.clip();
-  const sheen = ctx.createLinearGradient(W * 0.42, topRight, W, H * 0.92);
-  sheen.addColorStop(0, "rgba(176, 160, 250, 0.34)");
-  sheen.addColorStop(0.5, "rgba(176, 160, 250, 0.08)");
-  sheen.addColorStop(1, "rgba(176, 160, 250, 0)");
-  ctx.fillStyle = sheen;
-  ctx.fillRect(0, 0, W, H);
+  if (style === "pitchside") {
+    ctx.strokeStyle = "rgba(240,255,244,0.16)";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(W / 2, topRight);
+    ctx.lineTo(W / 2, H);
+    ctx.ellipse(W / 2, H * 0.91, W * 0.19, H * 0.17, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeRect(W * 0.17, H * 0.8, W * 0.66, H * 0.2);
+  } else if (style === "spotlight") {
+    const glow = ctx.createRadialGradient(W / 2, H * 0.72, 10, W / 2, H * 0.72, W * 0.67);
+    glow.addColorStop(0, "rgba(255, 215, 136, 0.3)");
+    glow.addColorStop(0.45, "rgba(245, 153, 94, 0.11)");
+    glow.addColorStop(1, "rgba(245, 153, 94, 0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, W, H);
+  } else {
+    const sheen = ctx.createLinearGradient(W * 0.42, topRight, W, H * 0.92);
+    sheen.addColorStop(0, "rgba(176, 160, 250, 0.34)");
+    sheen.addColorStop(0.5, "rgba(176, 160, 250, 0.08)");
+    sheen.addColorStop(1, "rgba(176, 160, 250, 0)");
+    ctx.fillStyle = sheen;
+    ctx.fillRect(0, 0, W, H);
+  }
   ctx.restore();
 }
 
@@ -511,6 +590,7 @@ function drawCard() {
   const fadeEarly = layout.format !== "classic";
   if (fadeEarly) drawEdgeFade();
   if (layout.wave) drawWave(layout.wave);
+  else if (layout.format === "split") drawSplitPanel(layout.panel);
   else drawPanel(layout.panel);
   drawCrests(layout.badge, items);
   withItemTransform(items.score, () => drawScore(layout.score));

@@ -1,8 +1,11 @@
-/* Card designs: geometry for the Classic card and the Full Time design. */
+/* Card designs: geometry and appearance variants for match cards. */
 
 export const FORMATS = [
   { id: "classic", name: "Classic", hint: "Classic: score panel at the bottom" },
   { id: "fulltime", name: "Full Time", hint: "Full Time: big score over a purple wave" },
+  { id: "split", name: "Split Score", hint: "Split Score: home and away colours frame the score" },
+  { id: "pitchside", name: "Pitchside", hint: "Pitchside: a field-inspired green finish" },
+  { id: "spotlight", name: "Spotlight", hint: "Spotlight: a warm glow behind the final score" },
 ];
 const FORMAT_IDS = new Set(FORMATS.map((f) => f.id));
 
@@ -283,7 +286,7 @@ function makeScorers(ctx, data, { top, geo, maxH, itemCx, itemW }) {
 
 // Classic panel: status text, league logo, score, crests and the goal scorers
 // sit in one panel that fills the bottom of the card.
-function layoutClassic(ctx, data, W, H) {
+function layoutClassic(ctx, data, W, H, format = "classic") {
   const geo = FRAME_GEO(W);
   // Keep the status text and league logo clear of the panel top edge.
   const padTop = data.hasLogo ? 134 : 64;
@@ -299,7 +302,7 @@ function layoutClassic(ctx, data, W, H) {
     ? { cx: W / 2, cy: panel.y + 92, maxW: LEAGUE_BOX.maxW, maxH: LEAGUE_BOX.maxH }
     : null;
   return {
-    format: "classic",
+    format,
     panel,
     label: labelBlock(data.label, W / 2, panel.y + 40),
     league,
@@ -374,7 +377,7 @@ function fitPair(ctx, a, b, start, maxW, min) {
   return { size, a: ctx.measureText(a).width, b: ctx.measureText(b).width };
 }
 
-function layoutFullTime(ctx, data, W, H) {
+function layoutFullTime(ctx, data, W, H, format = "fulltime") {
   const geo = FRAME_GEO(W);
   // Status text, stacked in two lines between the score numbers.
   const lines = splitLabel(data.label);
@@ -482,9 +485,9 @@ function layoutFullTime(ctx, data, W, H) {
   }
 
   return {
-    format: "fulltime",
+    format,
     panel: null,
-    wave: { topLeft, topRight },
+    wave: { topLeft, topRight, style: format },
     label,
     league,
     score,
@@ -514,6 +517,9 @@ function layoutFullTime(ctx, data, W, H) {
 
 export function computeCardLayout({ ctx, state, W, H, label }) {
   const data = cardData(state, label);
-  if (activeFormat(state) === "fulltime") return layoutFullTime(ctx, data, W, H);
-  return layoutClassic(ctx, data, W, H);
+  const format = activeFormat(state);
+  if (format === "fulltime" || format === "pitchside" || format === "spotlight") {
+    return layoutFullTime(ctx, data, W, H, format);
+  }
+  return layoutClassic(ctx, data, W, H, format);
 }

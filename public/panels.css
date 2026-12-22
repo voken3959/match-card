@@ -246,7 +246,7 @@
   flex: 1;
   min-width: 0;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 3px;
 }
 .fmt-btn {
@@ -318,6 +318,22 @@
   border-radius: 0;
   background: #8f7bff;
   clip-path: polygon(0 40%, 100% 0, 100% 100%, 0 100%);
+}
+.fmt-btn[data-fmt="split"] .fmt-glyph::after {
+  inset: 0;
+  background: linear-gradient(110deg, #4a93c4 0 48%, #bd5875 52% 100%);
+}
+.fmt-btn[data-fmt="pitchside"] .fmt-glyph::after {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 10px;
+  background: #4a9b69;
+  clip-path: polygon(0 40%, 100% 0, 100% 100%, 0 100%);
+}
+.fmt-btn[data-fmt="spotlight"] .fmt-glyph::after {
+  inset: 0;
+  background: radial-gradient(circle at 50% 70%, #f5ad69, #794151 72%);
 }
 .fmt-name {
   min-width: 0;
@@ -551,6 +567,7 @@
 @media (max-width: 520px) {
   .format-bar { padding: 6px; border-radius: var(--r-inset); }
   .format-label { display: none; }
+  .format-opts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .fmt-btn { flex-direction: column; gap: 3px; padding: 5px 2px 4px; font-size: 10px; min-height: 44px; }
   .fmt-glyph { width: 14px; height: 18px; }
   .fmt-lock { top: 3px; right: 3px; }
