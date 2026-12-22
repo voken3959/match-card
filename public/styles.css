@@ -491,6 +491,28 @@ a:hover { color: var(--ink); }
 }
 .resolve input::placeholder { color: #9a8fa8; }
 .resolve .btn { padding: 13px 24px; }
+.query-clear {
+  appearance: none;
+  flex: none;
+  align-self: center;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: color 0.16s ease, background-color 0.16s ease, border-color 0.16s ease;
+}
+.query-clear:hover {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.08);
+  border-color: var(--line);
+}
+.query-clear:focus-visible { outline-offset: 0; }
 
 .status {
   font-size: 13.5px;
@@ -501,6 +523,14 @@ a:hover { color: var(--ink); }
   min-height: 20px;
 }
 .status:empty { display: none; }
+.status.success {
+  color: var(--ok);
+  background: rgba(166, 210, 174, 0.08);
+  border: 1px solid rgba(166, 210, 174, 0.28);
+  border-radius: var(--r-control);
+  padding: 8px 12px;
+  line-height: 1.4;
+}
 .status.error {
   color: var(--danger);
   background: rgba(255, 143, 163, 0.1);
@@ -666,6 +696,13 @@ a:hover { color: var(--ink); }
   .resolve { flex-direction: column; border-radius: var(--r-inset); padding: 8px; }
   .resolve input { padding: 12px 10px; }
   .resolve .btn { width: 100%; }
+  .query-clear {
+    position: absolute;
+    right: 12px;
+    top: 12px;
+  }
+  .resolve { position: relative; }
+  .resolve input { padding-right: 48px; }
 }
 @media (max-width: 520px), (pointer: coarse) {
   .btn, .resolve .btn { min-height: 44px; }

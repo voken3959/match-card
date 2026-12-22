@@ -24,6 +24,7 @@ const els = {
   form: document.getElementById("resolve-form"),
   q: document.getElementById("q"),
   go: document.getElementById("go"),
+  clearQuery: document.getElementById("clearQuery"),
   status: document.getElementById("status"),
   matchBox: document.getElementById("matchBox"),
   matchTitle: document.getElementById("matchTitle"),
