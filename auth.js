@@ -53,32 +53,171 @@ function logNotReady() {
 /* ------------------------------------------------------------------ */
 /* Code email                                                          */
 /* ------------------------------------------------------------------ */
-function codeHtml(code) {
-  const spaced = [...code].join(" ");
-  return `<!doctype html><html><body style="margin:0;padding:24px;background:#f4f6f5;font-family:Arial,Helvetica,sans-serif;color:#14201a">
-  <div style="max-width:420px;margin:0 auto;background:#ffffff;border-radius:14px;padding:28px 26px">
-    <p style="margin:0 0 4px;font-size:12px;letter-spacing:2px;text-transform:uppercase;color:#3f7a55">FSRM · Football Score Result Maker</p>
-    <h1 style="margin:0 0 14px;font-size:22px">Your sign-in code</h1>
-    <p style="margin:0 0 16px;font-size:15px;line-height:1.5">Type this code to sign in or create your account. It works for 10 minutes.</p>
-    <div style="font-size:32px;font-weight:700;letter-spacing:4px;text-align:center;padding:14px 0;background:#eef7e2;border-radius:10px;color:#14201a">${spaced}</div>
-    <div style="margin:18px 0 0;padding:12px 14px;background:#fff4d6;border:1px solid #e6b862;border-radius:10px;font-size:14px;line-height:1.5;color:#4a3608"><strong>Check your spam or junk folder.</strong> This code often goes there. If you find it in spam, mark the email as &quot;Not spam&quot; so the next code reaches your inbox.</div>
-    <p style="margin:16px 0 0;font-size:13px;line-height:1.5;color:#6b7a72">If you did not ask for this code, ignore this email. Nobody can sign in without the code.</p>
-  </div>
-</body></html>`;
+const DEFAULT_SITE_URL = "https://fsrm-app.vercel.app";
+const FONT_DISPLAY = "'Space Grotesk','Trebuchet MS','Segoe UI',Helvetica,Arial,sans-serif";
+const FONT_BODY = "'PT Sans','Segoe UI',Helvetica,Arial,sans-serif";
+
+// Use APP_URL when set, otherwise the address the request came to.
+function siteUrl(req) {
+  const fixed = env("APP_URL").replace(/\/+$/, "");
+  if (fixed) return normaliseSite(fixed);
+  if (!req) return DEFAULT_SITE_URL;
+  const proto = String(req.headers["x-forwarded-proto"] || "").split(",")[0].trim() || req.protocol || "https";
+  const host = String(req.headers["x-forwarded-host"] || req.headers.host || "fsrm-app.vercel.app").split(",")[0].trim();
+  return normaliseSite(`${proto}://${host}`);
 }
 
-async function sendCodeEmail(email, code) {
+function normaliseSite(raw) {
+  try {
+    const u = new URL(String(raw));
+    if (u.protocol !== "https:" && u.protocol !== "http:") return DEFAULT_SITE_URL;
+    return u.origin;
+  } catch {
+    return DEFAULT_SITE_URL;
+  }
+}
+
+export function codeText(code, site = DEFAULT_SITE_URL) {
+  const base = normaliseSite(site);
+  return `FSRM — Football Score Result Maker\n\nYour FSRM sign-in code is ${code}. It works for 10 minutes.\n\nCheck your spam or junk folder. This code often lands there. If you find it in spam, mark the email as "Not spam" so the next code reaches your inbox.\n\nIf you did not ask for this code, ignore this email. Nobody can sign in without the code.\n\nOpen FSRM: ${base}/`;
+}
+
+export function codeHtml(code, site = DEFAULT_SITE_URL) {
+  const base = normaliseSite(site);
+  const digits = String(code).replace(/\D/g, "");
+  const first = digits.slice(0, 4);
+  const second = digits.slice(4);
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="supported-color-schemes" content="dark">
+  <title>Your FSRM sign-in code</title>
+  <style>
+    @media (min-width: 601px) {
+      .email-shell { padding: 28px 12px 34px !important; }
+      .email-header { padding: 0 6px 20px !important; }
+      .email-wordmark { font-size: 30px !important; }
+      .email-eyebrow { margin-top: 7px !important; font-size: 9.5px !important; letter-spacing: 2px !important; }
+      .email-secure { padding: 7px 13px !important; font-size: 9.5px !important; letter-spacing: 1.6px !important; }
+      .email-card { padding: 34px 34px 30px !important; border-radius: 24px !important; }
+      .email-kicker { font-size: 10px !important; }
+      .email-title { font-size: 34px !important; }
+      .email-lead { margin-bottom: 24px !important; font-size: 15px !important; }
+      .email-code-panel { border-radius: 18px !important; }
+      .email-code-pad { padding: 20px 16px 22px !important; }
+      .email-code { font-size: 38px !important; letter-spacing: 7px !important; }
+      .email-code-gap { margin-left: 14px !important; }
+      .email-cta { padding-top: 22px !important; }
+      .email-foot { padding: 22px 10px 0 !important; }
+    }
+  </style>
+</head>
+<body style="margin:0;padding:0;background-color:#130e1b;color:#f6eedd;">
+  <div style="display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;font-size:1px;line-height:1px;color:#130e1b;mso-hide:all;">Your FSRM sign-in code is ${first} ${second}. It works for 10 minutes.&#847;&nbsp;&#847;&nbsp;&#847;&nbsp;&#847;&nbsp;&#847;&nbsp;&#847;&nbsp;&#847;&nbsp;</div>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#130e1b" style="margin:0;padding:0;background-color:#130e1b;">
+    <tr>
+      <td class="email-shell" align="center" style="padding:14px 10px 22px;">
+        <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;">
+          <tr>
+            <td style="padding:0 2px 16px;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-radius:999px;overflow:hidden;">
+                <tr>
+                  <td width="46%" height="4" bgcolor="#f4ae3f" style="height:4px;line-height:4px;font-size:0;background-color:#f4ae3f;">&nbsp;</td>
+                  <td width="20%" height="4" bgcolor="#ff8fa3" style="height:4px;line-height:4px;font-size:0;background-color:#ff8fa3;">&nbsp;</td>
+                  <td width="20%" height="4" bgcolor="#a6d2ae" style="height:4px;line-height:4px;font-size:0;background-color:#a6d2ae;">&nbsp;</td>
+                  <td width="14%" height="4" bgcolor="#7c5cbe" style="height:4px;line-height:4px;font-size:0;background-color:#7c5cbe;">&nbsp;</td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td class="email-header" style="padding:0 2px 14px;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                <tr>
+                  <td align="left" valign="middle" style="font-family:${FONT_DISPLAY};">
+                    <div class="email-wordmark" style="font-family:${FONT_DISPLAY};font-size:26px;font-weight:700;line-height:1;letter-spacing:-1px;color:#f6eedd;">FSRM<span style="color:#a6d2ae;">.</span></div>
+                    <div class="email-eyebrow" style="margin-top:5px;font-family:${FONT_DISPLAY};font-size:8.5px;font-weight:700;line-height:1.2;letter-spacing:1.5px;text-transform:uppercase;color:#a6d2ae;">Football Score Result Maker</div>
+                  </td>
+                  <td align="right" valign="middle" style="font-family:${FONT_DISPLAY};">
+                    <span class="email-secure" style="display:inline-block;padding:6px 10px;border:1px solid #47385d;border-radius:999px;background-color:#1e162b;color:#f6eedd;font-family:${FONT_DISPLAY};font-size:9px;font-weight:700;letter-spacing:1.3px;text-transform:uppercase;line-height:1;white-space:nowrap;"><span style="color:#f4ae3f;">&#9679;</span>&nbsp;Sign in</span>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td class="email-card" bgcolor="#1c1529" style="padding:24px 20px 22px;border:1px solid #3a2e4d;border-radius:20px;background-color:#1c1529;background-image:linear-gradient(155deg,#2b203e 0%,#1b1428 52%,#251a2b 100%);font-family:${FONT_BODY};">
+              <p class="email-kicker" style="margin:0 0 10px;font-family:${FONT_DISPLAY};font-size:9.5px;font-weight:700;letter-spacing:2px;text-transform:uppercase;line-height:1.4;color:#f4ae3f;"><span style="color:#f4ae3f;">&#9679;</span>&nbsp;One-time pass</p>
+              <h1 class="email-title" style="margin:0 0 10px;font-family:${FONT_DISPLAY};font-size:28px;font-weight:700;line-height:1.08;letter-spacing:-1px;color:#f6eedd;">Your sign-in code</h1>
+              <p class="email-lead" style="margin:0 0 20px;font-family:${FONT_BODY};font-size:13.5px;line-height:1.6;color:#ddd2bf;">Type this code to sign in or create your account. It expires in 10 minutes.</p>
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="email-code-panel" bgcolor="#0f0a17" style="border:1px solid #5a4526;border-radius:16px;background-color:#0f0a17;background-image:linear-gradient(180deg,#161021 0%,#0e0915 100%);">
+                <tr>
+                  <td class="email-code-pad" style="padding:18px 10px 20px;text-align:center;">
+                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-bottom:12px;">
+                      <tr>
+                        <td align="left" style="font-family:${FONT_DISPLAY};font-size:9px;font-weight:700;letter-spacing:1.8px;text-transform:uppercase;line-height:1.2;color:#a398b1;">Sign-in code</td>
+                        <td align="right" style="font-family:${FONT_DISPLAY};font-size:9px;font-weight:700;letter-spacing:1.8px;text-transform:uppercase;line-height:1.2;color:#f4ae3f;">10 min</td>
+                      </tr>
+                    </table>
+                    <div class="email-code" style="font-family:${FONT_DISPLAY};font-size:30px;font-weight:700;line-height:1;letter-spacing:5px;color:#f6eedd;white-space:nowrap;">${first}<span class="email-code-gap" style="display:inline-block;margin-left:10px;">${second}</span></div>
+                  </td>
+                </tr>
+              </table>
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="email-spam" bgcolor="#221b12" style="margin-top:16px;border:1px solid #5b4824;border-radius:14px;background-color:#221b12;">
+                <tr>
+                  <td width="32" valign="top" style="padding:12px 0 12px 13px;">
+                    <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td width="24" height="24" align="center" valign="middle" bgcolor="#2e2415" style="width:24px;height:24px;border:1px solid #6d5528;border-radius:999px;background-color:#2e2415;color:#f4ae3f;font-family:${FONT_DISPLAY};font-size:13px;font-weight:700;line-height:24px;">!</td></tr></table>
+                  </td>
+                  <td valign="top" style="padding:11px 13px 11px 9px;font-family:${FONT_BODY};">
+                    <div style="margin-bottom:3px;font-family:${FONT_DISPLAY};font-size:13.5px;font-weight:700;line-height:1.35;color:#f6eedd;">Check your spam or junk folder</div>
+                    <div style="font-family:${FONT_BODY};font-size:12.5px;line-height:1.55;color:#c9bfad;">This code often lands there. If you find it in spam, mark the email as &quot;Not spam&quot; so the next code reaches your inbox.</div>
+                  </td>
+                </tr>
+              </table>
+              <p style="margin:16px 0 0;padding-top:14px;border-top:1px solid #342940;font-family:${FONT_BODY};font-size:12px;line-height:1.6;color:#a398b1;">If you did not ask for this code, ignore this email. Nobody can sign in without the code.</p>
+            </td>
+          </tr>
+          <tr>
+            <td class="email-cta" align="center" style="padding:18px 12px 0;">
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                <tr>
+                  <td align="center" bgcolor="#f4ae3f" style="border:1px solid #f8ce8b;border-radius:999px;background-color:#f4ae3f;background-image:linear-gradient(180deg,#fbc673 0%,#f4ae3f 48%,#e9981f 100%);">
+                    <a href="${base}/" style="display:inline-block;padding:11px 24px;font-family:${FONT_DISPLAY};font-size:13px;font-weight:700;line-height:1.2;letter-spacing:0.2px;color:#22170f;text-decoration:none;">Open FSRM &rarr;</a>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td class="email-foot" align="center" style="padding:18px 6px 0;font-family:${FONT_BODY};">
+              <p style="margin:0 0 8px;font-family:${FONT_DISPLAY};font-size:10px;font-weight:700;letter-spacing:1.6px;text-transform:uppercase;line-height:1.5;color:#b3a9c0;">FSRM &middot; Football Score Result Maker</p>
+              <p style="margin:0 0 10px;font-family:${FONT_BODY};font-size:11.5px;line-height:1.6;color:#a398b1;">This automated email was sent because someone asked for a sign-in code at FSRM.</p>
+              <p style="margin:0;font-family:${FONT_BODY};font-size:11.5px;line-height:1.6;color:#a398b1;"><a href="${base}/" style="color:#ddd2bf;text-decoration:underline;">Website</a> &nbsp;&middot;&nbsp; <a href="${base}/privacy.html" style="color:#ddd2bf;text-decoration:underline;">Privacy</a> &nbsp;&middot;&nbsp; <a href="${base}/terms.html" style="color:#ddd2bf;text-decoration:underline;">Terms</a> &nbsp;&middot;&nbsp; <a href="${base}/contact.html" style="color:#ddd2bf;text-decoration:underline;">Contact</a></p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+}
+
+async function sendCodeEmail(email, code, req) {
   if (!emailReady()) {
     if (isProd()) throw new Error("email is not configured");
     console.log(`[auth] dev code for ${email}: ${code}`);
     return;
   }
-  const text = `Your FSRM sign-in code is ${code}. It works for 10 minutes.\n\nCheck your spam or junk folder. This code often goes there. If you find it in spam, mark the email as "Not spam" so the next code reaches your inbox.\n\nIf you did not ask for this code, ignore this email.`;
+  const site = siteUrl(req);
   await sendMail({
     to: email,
     subject: `${code} is your FSRM code`,
-    text,
-    html: codeHtml(code),
+    text: codeText(code, site),
+    html: codeHtml(code, site),
   });
 }
 
@@ -222,7 +361,7 @@ export function mountAuth(app) {
 
     const code = makeCode();
     try {
-      await sendCodeEmail(email, code);
+      await sendCodeEmail(email, code, req);
     } catch (e) {
       console.error("auth email failed:", e?.message || e);
       return send(res, 502, { error: "Could not send the email. Try again in a moment." });
