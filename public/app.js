@@ -2,12 +2,12 @@
 import { LAYOUT_ORDER, buildLayoutItems } from "./layout.js";
 import {
   activeFormat, computeCardLayout, isFormatId, isCustomBackdropFormat,
-  usesLightAltCrest, crestImageColor,
+  usesLightAltCrest,
 } from "./formats.js";
 import { drawEventIcon } from "./card-icons.js";
 import {
   DEFAULT_CUSTOMIZATION, colorWithAlpha, fontFamilyFor, getCustomization,
-  defaultsForFormat, shadeColor, luminance, contrastTint, LIGHT_SURFACE_LUMINANCE,
+  defaultsForFormat, shadeColor, luminance, LIGHT_SURFACE_LUMINANCE,
 } from "./customization.js";
 
 const canvas = document.getElementById("card");
@@ -218,8 +218,6 @@ function imagePixels(img, size) {
 
 const brightCache = new WeakMap();
 const diffCache = new WeakMap();
-const monoCache = new WeakMap();
-const tintCache = new WeakMap();
 
 function logoBrightness(img) {
   if (!img || !imageDims(img).w) return 0;
@@ -252,42 +250,6 @@ function crestDifference(logo, logoAlt) {
   const diff = sum / (a.length * 255);
   byAlt.set(logoAlt, diff);
   return diff;
-}
-
-function isLightMonochrome(img) {
-  if (!img || !imageDims(img).w) return false;
-  if (monoCache.has(img)) return monoCache.get(img);
-  const data = imagePixels(img, 48);
-  if (!data) return false;
-  let sat = 0, bright = 0, n = 0;
-  for (let i = 0; i < data.length; i += 4) {
-    if (data[i + 3] < 80) continue;
-    const r = data[i], g = data[i + 1], b = data[i + 2];
-    const max = Math.max(r, g, b), min = Math.min(r, g, b);
-    sat += max ? (max - min) / max : 0;
-    bright += max / 255;
-    n++;
-  }
-  const result = n > 0 && sat / n < 0.16 && bright / n > 0.58;
-  monoCache.set(img, result);
-  return result;
-}
-
-function tintedLogo(img, color) {
-  const { w, h } = imageDims(img);
-  let byColor = tintCache.get(img);
-  if (!byColor) { byColor = new Map(); tintCache.set(img, byColor); }
-  if (byColor.has(color)) return byColor.get(color);
-  const c = document.createElement("canvas");
-  c.width = Math.max(1, w);
-  c.height = Math.max(1, h);
-  const g = c.getContext("2d");
-  g.drawImage(img, 0, 0);
-  g.globalCompositeOperation = "source-in";
-  g.fillStyle = color;
-  g.fillRect(0, 0, w, h);
-  byColor.set(color, c);
-  return c;
 }
 
 const DARK_CREST = 0.42;
@@ -353,12 +315,6 @@ function altCrestForSurface(logo, logoAlt, format, side) {
   return b >= a - 0.02 ? logoAlt : logo;
 }
 
-function shouldTintAlt(logo, logoAlt) {
-  if (!logoAlt) return false;
-  if (isLightMonochrome(logoAlt)) return true;
-  return logoBrightness(logoAlt) > 0.55 && logoBrightness(logoAlt) > logoBrightness(logo) + 0.08;
-}
-
 function sideCrest(format, side) {
   const logo = state.logos[side];
   const logoAlt = state.logosAlt[side];
@@ -367,17 +323,7 @@ function sideCrest(format, side) {
   const altChoice = mode === "auto"
     ? altCrestForSurface(logo, logoAlt, format, side)
     : (logoAlt || logo || null);
-  const useAlt = Boolean(logoAlt) && altChoice === logoAlt && (mode === "alt" || altChoice !== logo);
-  if (useAlt && logoAlt) {
-    // Crestline colours a light alternative crest with the club's own crest
-    // colour, so the white logo picks up the team colour. Dark colours are
-    // lifted on dark tiles so the tint stays distinct from the original crest.
-    if (format === "crestline" && shouldTintAlt(logo, logoAlt)) {
-      const c = customization(format);
-      const base = crestImageColor(logo || logoAlt, c.accentColor);
-      const surface = crestSurfaceLuminance(format, c, side);
-      return tintedLogo(logoAlt, contrastTint(base, surface));
-    }
+  if (logoAlt && altChoice === logoAlt && (mode === "alt" || altChoice !== logo)) {
     return logoAlt;
   }
   if (!logo && logoAlt) return logoAlt;

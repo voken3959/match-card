@@ -1188,7 +1188,7 @@ function layoutGlasshouse(ctx, data, W, H, c) {
   };
 }
 
-// 4. Scorebar: slim dark score bar with lime numerals, then clean scorer lines
+// 4. Scorebar: slim dark score bar with white numerals, then clean scorer lines
 // around a centred league mark.
 function layoutScorebar(ctx, data, W, H, c) {
   const font = designFont(c, "scorebar");

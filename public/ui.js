@@ -537,6 +537,10 @@ async function restoreRecord(rec) {
         );
       }
     }
+    // Older saves kept Scorebar's old lime default. Restore it as white.
+    if (state.designCustomizations.scorebar?.accentColor === "#d7f235") {
+      state.designCustomizations.scorebar = { ...state.designCustomizations.scorebar, accentColor: "#ffffff" };
+    }
     if (!state.designCustomizations[state.format]) {
       state.designCustomizations[state.format] = defaultsForFormat(state.format);
     }

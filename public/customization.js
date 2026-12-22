@@ -80,7 +80,7 @@ export const FORMAT_DEFAULTS = Object.freeze({
     ...BASE_DEFAULTS,
     backgroundColor: "#0f1113",
     panelColor: "#18191c",
-    accentColor: "#d7f235",
+    accentColor: "#ffffff",
     secondaryColor: "#d0001b",
     panelOpacity: 0.78,
     fadeFromCrest: true,
@@ -294,7 +294,7 @@ export const FORMAT_PRESETS = Object.freeze({
     { id: "plum", label: "Plum", values: { backgroundColor: "#160a21", panelColor: "#4b2a63", accentColor: "#f0c9ff", textColor: "#fbf5ff" } },
   ],
   scorebar: [
-    { id: "original", label: "Lime", values: {} },
+    { id: "original", label: "White", values: {} },
     { id: "cyan", label: "Cyan", values: { backgroundColor: "#0b1417", panelColor: "#132025", accentColor: "#5fe3f2" } },
     { id: "amber", label: "Amber", values: { backgroundColor: "#17130c", panelColor: "#211b12", accentColor: "#ffc857" } },
     { id: "rose", label: "Rose", values: { backgroundColor: "#160d12", panelColor: "#21131b", accentColor: "#ff7a9c" } },
@@ -393,25 +393,6 @@ export function luminance(hex) {
 }
 
 export const LIGHT_SURFACE_LUMINANCE = 0.56;
-
-// Adjust a tint so a recoloured crest stays distinct from its tile. On dark
-// tiles, lift dark colours (navy, blue, claret) to a brighter shade of the same
-// hue. On light tiles, deepen bright colours.
-export function contrastTint(hex, surface) {
-  if (!HEX_COLOR.test(String(hex || ""))) return hex;
-  const lum = luminance(hex);
-  if (surface > LIGHT_SURFACE_LUMINANCE) {
-    const cap = 0.34;
-    if (lum <= cap) return hex;
-    const darkLum = luminance("#1d1318");
-    const k = Math.min(0.85, (lum - cap) / Math.max(0.01, lum - darkLum));
-    return mixColor(hex, "#1d1318", k);
-  }
-  const floor = 0.46;
-  if (lum >= floor) return hex;
-  const k = Math.min(0.85, (floor - lum) / Math.max(0.01, 1 - lum));
-  return mixColor(hex, "#ffffff", k);
-}
 
 export function isHexColor(value) {
   return HEX_COLOR.test(String(value || ""));
