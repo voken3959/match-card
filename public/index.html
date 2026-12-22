@@ -54,6 +54,9 @@
         <form id="resolve-form" class="resolve" autocomplete="off">
           <label class="sr-only" for="q">Match link</label>
           <input id="q" name="q" type="text" placeholder="Paste the match link" spellcheck="false" autocapitalize="off">
+          <button type="button" id="clearQuery" class="query-clear" aria-label="Clear match input" title="Clear" hidden>
+            <svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg>
+          </button>
           <button type="submit" id="go" class="btn primary">Make card</button>
         </form>
         <div id="status" class="status" role="status" aria-live="polite"></div>

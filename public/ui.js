@@ -24,6 +24,9 @@ function setStatus(kind, message) {
   } else if (kind === "error") {
     el.classList.add("error");
     el.textContent = message || "Something went wrong. Try again.";
+  } else if (kind === "ok" && message) {
+    el.classList.add("success");
+    el.textContent = message;
   }
 }
 
@@ -72,7 +75,7 @@ async function onFile(file) {
   }
   if (seq !== uploadSeq) return;
   await bgUI.setUpload({ src, enhanced });
-  setStatus("ok", "");
+  setStatus("ok", "Photo added.");
 }
 
 /* ------------------------------------------------------------------ */
@@ -202,6 +205,7 @@ async function resolve(raw) {
   const seq = ++resolveSeq;
   setStatus("loading", "Finding the match…");
   els.go.disabled = true;
+  els.go.textContent = "Finding…";
   try {
     const res = await fetch(`/api/resolve?q=${encodeURIComponent(query)}`);
     let data = {};
@@ -221,7 +225,7 @@ async function resolve(raw) {
     state.matches = matches;
     await selectMatch(0);
     if (seq !== resolveSeq) return;
-    setStatus("ok", "");
+    setStatus("ok", "Match found. Card ready.");
     scrollPreviewIntoView();
     const url = new URL(location.href);
     url.searchParams.set("q", query);
@@ -230,7 +234,10 @@ async function resolve(raw) {
     if (seq !== resolveSeq) return;
     setStatus("error", "Could not reach the server. Check your connection and try again.");
   } finally {
-    if (seq === resolveSeq) els.go.disabled = false;
+    if (seq === resolveSeq) {
+      els.go.disabled = false;
+      els.go.textContent = "Make card";
+    }
   }
 }
 
@@ -276,7 +283,7 @@ async function download() {
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 10000);
-    setStatus("ok", "");
+    setStatus("ok", "PNG downloaded.");
     limits.record();
     scheduleSave(0);
   } catch {
@@ -566,6 +573,20 @@ function bindEvents() {
     e.preventDefault();
     resolve(els.q.value);
   });
+  const syncClearQuery = () => {
+    if (els.clearQuery) els.clearQuery.hidden = !els.q.value.trim();
+  };
+  if (els.q) {
+    els.q.addEventListener("input", syncClearQuery);
+  }
+  if (els.clearQuery) {
+    els.clearQuery.addEventListener("click", () => {
+      els.q.value = "";
+      syncClearQuery();
+      els.q.focus();
+    });
+  }
+  syncClearQuery();
   els.download.addEventListener("click", download);
   for (const b of els.crestBtns) {
     b.addEventListener("click", () => {
