@@ -187,13 +187,12 @@
   .resolve { transition: border-color 0.3s var(--ease-soft), box-shadow 0.4s var(--ease-out), transform 0.4s var(--ease-out); }
   .resolve:focus-within { transform: translateY(-2px); }
 
-  .seg-btn, .cand, .fmt-btn, .photo-pick, .photo-placeholder, .auth-x, .link-btn {
+  .seg-btn, .cand, .format-browse, .design-gallery-card, .photo-pick, .photo-placeholder, .auth-x, .link-btn {
     transition: background-color 0.3s var(--ease-soft), color 0.3s var(--ease-soft),
       border-color 0.3s var(--ease-soft), box-shadow 0.4s var(--ease-out), transform 0.35s var(--ease-out),
       opacity 0.3s var(--ease-soft);
   }
-  .seg-btn:active, .cand:active, .fmt-btn:active { transform: scale(0.94); }
-  .fmt-btn:hover { transform: translateY(-1px); }
+  .seg-btn:active, .cand:active, .format-browse:active, .design-gallery-card:active { transform: scale(0.98); }
   .cand:hover { transform: translateY(-2px); }
   .photo-pick:hover { transform: translateY(-2px); }
   .photo-pick:active { transform: scale(0.98); }

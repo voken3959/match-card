@@ -3,15 +3,14 @@ import { getCustomization, fontFamilyFor } from "./customization.js";
 
 export const FORMATS = [
   { id: "classic", name: "Classic", hint: "Classic: score panel at the bottom", premium: false },
-  { id: "scoreline", name: "Scoreline", hint: "Scoreline: a clean, simple lower-third", premium: false },
-  { id: "touchline", name: "Touchline", hint: "Touchline: a minimal field-marked score panel", premium: false },
   { id: "fulltime", name: "Full Time", hint: "Full Time: big score over a purple wave", premium: true },
   { id: "split", name: "Split Score", hint: "Split Score: home and away colours frame the score", premium: true },
   { id: "pitchside", name: "Pitchside", hint: "Pitchside: a field-inspired green finish", premium: true },
   { id: "spotlight", name: "Spotlight", hint: "Spotlight: a warm glow behind the final score", premium: true },
   { id: "derby", name: "Derby", hint: "Derby: a dramatic two-colour rivalry wave", premium: true },
-  { id: "floodlights", name: "Floodlights", hint: "Floodlights: stadium glows over a night finish", premium: true },
-  { id: "champions", name: "Champions", hint: "Champions: an elegant gold-trim finish", premium: true },
+  { id: "tifo", name: "Tifo", hint: "Tifo: bold supporter colours sweep across the score", premium: true },
+  { id: "broadcast", name: "Broadcast", hint: "Broadcast: a crisp, high-contrast match graphic", premium: true },
+  { id: "terrace", name: "Terrace", hint: "Terrace: a printed fan-zine look with angled stripes", premium: true },
 ];
 const FORMAT_IDS = new Set(FORMATS.map((f) => f.id));
 
@@ -530,14 +529,8 @@ export function computeCardLayout({ ctx, state, W, H, label }) {
   FONT = fontFamilyFor(getCustomization(state).font);
   const data = cardData(state, label);
   const format = activeFormat(state);
-  if (["fulltime", "pitchside", "spotlight", "derby", "floodlights", "champions"].includes(format)) {
+  if (["fulltime", "pitchside", "spotlight", "derby", "tifo", "broadcast", "terrace"].includes(format)) {
     return layoutFullTime(ctx, data, W, H, format);
   }
-  const layout = layoutClassic(ctx, data, W, H, format);
-  if (format === "scoreline") {
-    layout.panel = { ...layout.panel, x: 28, w: W - 56, r: 26 };
-  } else if (format === "touchline") {
-    layout.panel = { ...layout.panel, x: 76, w: W - 152, r: 20 };
-  }
-  return layout;
+  return layoutClassic(ctx, data, W, H, format);
 }
