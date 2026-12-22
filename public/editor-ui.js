@@ -1,4 +1,5 @@
 import { DEFAULT_CUSTOMIZATION, EDITOR_PRESETS, FONT_FAMILIES, normalizeCustomization } from "./customization.js";
+import { hasSignatureFont } from "./formats.js";
 import { openPremium } from "./auth-ui.js";
 import { renderTo } from "./app.js";
 
@@ -84,7 +85,13 @@ export function initCardEditor({ state, render, getLayoutItems, W, H }) {
     controls.homeColor.value = splitFormat ? c.splitHomeColor : c.homeColor;
     controls.awayColor.value = splitFormat ? c.splitAwayColor : c.awayColor;
     controls.teamColors.hidden = state.format !== "pitchside" && !splitFormat;
-    controls.font.value = c.font;
+    const signature = hasSignatureFont(state.format);
+    const signatureOption = controls.font.querySelector('option[value="signature"]');
+    if (signatureOption) {
+      signatureOption.hidden = !signature;
+      signatureOption.disabled = !signature;
+    }
+    controls.font.value = signature && c.font === DEFAULT_CUSTOMIZATION.font ? "signature" : c.font;
     controls.panelOpacity.value = String(Math.round(c.panelOpacity * 100));
     controls.overlay.value = String(Math.round(c.overlay * 100));
     controls.label.value = c.label;
@@ -158,8 +165,9 @@ export function initCardEditor({ state, render, getLayoutItems, W, H }) {
     setCustomization("showLeagueLogo", controls.showLeagueLogo.checked);
   });
   controls.font.addEventListener("change", async () => {
-    setCustomization("font", controls.font.value);
-    await document.fonts.load(`700 80px ${FONT_FAMILIES[controls.font.value]}`);
+    const chosen = controls.font.value === "signature" ? DEFAULT_CUSTOMIZATION.font : controls.font.value;
+    setCustomization("font", chosen);
+    await document.fonts.load(`700 80px ${FONT_FAMILIES[chosen]}`);
     render();
   });
   controls.scoreScale.addEventListener("input", () => {

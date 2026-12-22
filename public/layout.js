@@ -104,7 +104,7 @@ export function buildLayoutItems({ state, W, H, ctx, layout, home, away }) {
   return {
     home: makeLayoutItem(state, W, H, "home", layout.badge.home.cx, layout.badge.home.cy, hs.w, hs.h, on),
     away: makeLayoutItem(state, W, H, "away", layout.badge.away.cx, layout.badge.away.cy, as.w, as.h, on),
-    label: makeLayoutItem(state, W, H, "label", lbl.cx, labelCy, labelW, labelH, on),
+    label: makeLayoutItem(state, W, H, "label", lbl.cx, labelCy, labelW, labelH, on, Boolean(lbl.text)),
     score: makeLayoutItem(state, W, H, "score", sItem.cx, sItem.cy, sItem.w, sItem.h, on),
     scorers: makeLayoutItem(state, W, H, "scorers", scCx, scCy, scW, scH, on, Boolean(sc)),
   };

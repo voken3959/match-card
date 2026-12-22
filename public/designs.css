@@ -1,0 +1,35 @@
+/* Fonts and photo placeholder alignment for Matchday, Golazo, Glasshouse, Scorebar and Crestline. */
+@font-face {
+  font-family: "Barlow Condensed";
+  src: url("/fonts/barlowcondensed-600.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Barlow Condensed";
+  src: url("/fonts/barlowcondensed-700.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Montserrat";
+  src: url("/fonts/montserrat-var.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "PT Serif";
+  src: url("/fonts/ptserif-700.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+.canvas-wrap[data-format="matchday"] .photo-placeholder,
+.canvas-wrap[data-format="golazo"] .photo-placeholder,
+.canvas-wrap[data-format="glasshouse"] .photo-placeholder,
+.canvas-wrap[data-format="scorebar"] .photo-placeholder,
+.canvas-wrap[data-format="crestline"] .photo-placeholder { top: 34%; }
