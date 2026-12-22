@@ -264,7 +264,7 @@ function panelPath(panel, forStroke) {
   if (!forStroke) ctx.closePath();
 }
 
-function drawPanel(panel) {
+function drawPanel(panel, format = "classic") {
   if (!panel) return;
   const c = customization();
   ctx.save();
@@ -274,6 +274,24 @@ function drawPanel(panel) {
     ? "rgba(0,0,0,0.44)"
     : colorWithAlpha(c.panelColor, c.panelOpacity);
   ctx.fill();
+  if (format === "scoreline") {
+    ctx.fillStyle = colorWithAlpha(c.accentColor, 0.9);
+    roundedRectPath(panel.x + 28, panel.y + 13, panel.w - 56, 7, 3);
+    ctx.fill();
+  } else if (format === "touchline") {
+    ctx.save();
+    panelPath(panel, false);
+    ctx.clip();
+    ctx.strokeStyle = colorWithAlpha(c.textColor, 0.18);
+    ctx.lineWidth = 2;
+    ctx.strokeRect(panel.x + 20, panel.y + 18, panel.w - 40, panel.h - 36);
+    ctx.beginPath();
+    ctx.moveTo(W / 2, panel.y + 18);
+    ctx.lineTo(W / 2, panel.y + panel.h - 18);
+    ctx.ellipse(W / 2, panel.y + panel.h / 2, 68, 42, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
   ctx.strokeStyle = colorWithAlpha(
     c.accentColor === DEFAULT_CUSTOMIZATION.accentColor ? c.textColor : c.accentColor,
     0.92,
@@ -369,6 +387,18 @@ function drawWave(wave) {
     g.addColorStop(0, "rgba(191, 111, 54, 0.88)");
     g.addColorStop(0.36, "rgba(123, 58, 60, 0.95)");
     g.addColorStop(1, "rgba(39, 20, 43, 0.99)");
+  } else if (style === "derby") {
+    g.addColorStop(0, "rgba(60, 91, 138, 0.9)");
+    g.addColorStop(0.48, "rgba(77, 50, 79, 0.96)");
+    g.addColorStop(1, "rgba(36, 24, 42, 0.99)");
+  } else if (style === "floodlights") {
+    g.addColorStop(0, "rgba(76, 125, 146, 0.82)");
+    g.addColorStop(0.34, "rgba(31, 68, 91, 0.94)");
+    g.addColorStop(1, "rgba(12, 24, 44, 0.99)");
+  } else if (style === "champions") {
+    g.addColorStop(0, "rgba(155, 119, 53, 0.9)");
+    g.addColorStop(0.34, "rgba(79, 58, 34, 0.96)");
+    g.addColorStop(1, "rgba(22, 18, 21, 0.99)");
   } else {
     g.addColorStop(0, "rgba(112, 94, 196, 0.78)");
     g.addColorStop(0.3, "rgba(70, 54, 148, 0.92)");
@@ -399,6 +429,24 @@ function drawWave(wave) {
       ctx.fill();
     }
   }
+  if (style === "derby") {
+    ctx.fillStyle = "rgba(87, 140, 194, 0.3)";
+    ctx.beginPath();
+    ctx.moveTo(0, topLeft);
+    ctx.lineTo(W * 0.42, topLeft);
+    ctx.lineTo(W * 0.24, H);
+    ctx.lineTo(0, H);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "rgba(186, 73, 99, 0.3)";
+    ctx.beginPath();
+    ctx.moveTo(W * 0.58, topRight);
+    ctx.lineTo(W, topRight);
+    ctx.lineTo(W, H);
+    ctx.lineTo(W * 0.76, H);
+    ctx.closePath();
+    ctx.fill();
+  }
   if (c.accentColor !== DEFAULT_CUSTOMIZATION.accentColor) {
     ctx.fillStyle = colorWithAlpha(c.accentColor, 0.18);
     ctx.fillRect(0, 0, W, H);
@@ -419,7 +467,32 @@ function drawWave(wave) {
     glow.addColorStop(1, "rgba(245, 153, 94, 0)");
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, W, H);
-  } else {
+  } else if (style === "floodlights") {
+    for (const [x, color] of [[W * 0.16, "rgba(221, 246, 245, 0.54)"], [W * 0.84, "rgba(255, 215, 164, 0.42)"]]) {
+      const glow = ctx.createRadialGradient(x, topLeft + 100, 8, x, topLeft + 100, W * 0.4);
+      glow.addColorStop(0, color);
+      glow.addColorStop(1, "rgba(210, 235, 240, 0)");
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, W, H);
+    }
+  } else if (style === "champions") {
+    ctx.strokeStyle = "rgba(238, 203, 131, 0.52)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(W * 0.08, topLeft + 34);
+    ctx.lineTo(W * 0.92, topRight + 34);
+    ctx.stroke();
+    for (const x of [W * 0.12, W * 0.88]) {
+      ctx.beginPath();
+      ctx.moveTo(x, H * 0.73);
+      ctx.lineTo(x + 11, H * 0.75);
+      ctx.lineTo(x, H * 0.77);
+      ctx.lineTo(x - 11, H * 0.75);
+      ctx.closePath();
+      ctx.fillStyle = "rgba(255, 224, 161, 0.82)";
+      ctx.fill();
+    }
+  } else if (style === "fulltime") {
     const sheen = ctx.createLinearGradient(W * 0.42, topRight, W, H * 0.92);
     sheen.addColorStop(0, "rgba(176, 160, 250, 0.34)");
     sheen.addColorStop(0.5, "rgba(176, 160, 250, 0.08)");
@@ -661,7 +734,7 @@ function drawCard() {
   if (fadeEarly) drawEdgeFade();
   if (layout.wave) drawWave(layout.wave);
   else if (layout.format === "split") drawSplitPanel(layout.panel);
-  else drawPanel(layout.panel);
+  else drawPanel(layout.panel, layout.format);
   drawCrests(layout.badge, items);
   withItemTransform(items.score, () => drawScore(layout.score));
   withItemTransform(items.scorers, () => drawScorers(layout.scorers));

@@ -1,5 +1,5 @@
 /* Card design picker: Classic is free, the Full Time design needs Premium. */
-import { FORMATS } from "./formats.js";
+import { FORMATS, isPremiumFormat } from "./formats.js";
 import { openPremium } from "./auth-ui.js";
 import { iconSvg } from "./icons.js";
 
@@ -35,8 +35,8 @@ export function initDesignPicker({ state, render }) {
   function pick(id) {
     const info = FORMATS.find((f) => f.id === id);
     if (!info) return;
-    if (state.premium !== true) {
-      if (id !== "classic") openPremium();
+    if (state.premium !== true && isPremiumFormat(id)) {
+      openPremium();
       return;
     }
     if (state.format === id) return;
@@ -57,17 +57,20 @@ export function initDesignPicker({ state, render }) {
     bar.hidden = false;
     const premium = state.premium === true;
     if (!premium) {
-      state.format = "classic";
+      if (isPremiumFormat(state.format)) state.format = "classic";
       state.layout = {};
       state.designLayouts = {};
     }
     bar.classList.toggle("is-free", !premium);
-    if (note) note.hidden = premium;
+    if (note) {
+      note.textContent = "3 free designs · 7 more with Premium";
+      note.hidden = premium;
+    }
     for (const b of opts.querySelectorAll(".fmt-btn")) {
       const id = b.dataset.fmt;
       const info = FORMATS.find((f) => f.id === id) || { hint: "" };
       const on = id === (premium ? state.format : "classic");
-      const locked = !premium && id !== "classic";
+      const locked = !premium && info.premium;
       b.classList.toggle("active", on);
       b.classList.toggle("locked", locked);
       b.setAttribute("aria-pressed", on ? "true" : "false");
