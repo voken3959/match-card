@@ -17,6 +17,7 @@
   <link rel="stylesheet" href="/panels.css">
   <link rel="stylesheet" href="/giveaway.css">
   <link rel="stylesheet" href="/motion.css">
+  <link rel="stylesheet" href="/designs.css">
 </head>
 <body>
   <main class="app">
@@ -106,9 +107,9 @@
             <strong id="formatCurrentName">Classic</strong>
           </div>
           <button type="button" id="designBrowseBtn" class="btn ghost format-browse" aria-haspopup="dialog" aria-controls="designGalleryDialog">
-            Browse designs <span id="designCount" class="format-count">9</span>
+            Browse designs <span id="designCount" class="format-count">11</span>
           </button>
-          <span id="formatPremium" class="format-premium" hidden>1 free design · 8 with Premium</span>
+          <span id="formatPremium" class="format-premium" hidden>1 free design · 10 with Premium</span>
         </div>
         <div class="editor-launch">
           <button type="button" id="customizeBtn" class="btn premium editor-launch-button" aria-controls="cardEditor" aria-expanded="false" hidden>Customize with Premium</button>
@@ -208,6 +209,7 @@
                 <select id="editorFont" class="editor-select">
                   <option value="pt-sans">PT Sans · Classic</option>
                   <option value="space-grotesk">Space Grotesk · Modern</option>
+                  <option value="signature" hidden>Design signature</option>
                 </select>
               </label>
               <label class="editor-field" for="editorLabel">
@@ -443,7 +445,7 @@
         <li>
           <svg class="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"/></svg>
           <strong>Premium designs</strong>
-          <span>Unlock five additional looks, including Derby.</span>
+          <span>Unlock ten extra looks, including Matchday, Golazo and Glasshouse.</span>
         </li>
         <li>
           <svg class="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"/></svg>
@@ -490,7 +492,7 @@
     <div class="auth-box changelog-box">
       <div class="changelog-heading">
         <div>
-          <p class="changelog-kicker">FSRM beta · <span id="changelogVersion">1.2.0-beta.1</span></p>
+          <p class="changelog-kicker">FSRM beta · <span id="changelogVersion">1.3.0-beta.1</span></p>
           <h2 id="changelogTitle">What’s new</h2>
         </div>
         <button type="button" id="changelogClose" class="auth-x" aria-label="Close updates">
@@ -501,11 +503,11 @@
       <div class="changelog-list">
         <article class="changelog-item">
           <span class="changelog-number" aria-hidden="true">01</span>
-          <div><h3>Preview every design</h3><p>Browse live previews in a searchable gallery, with filters for free and Premium designs.</p></div>
+          <div><h3>Five new designs</h3><p>Matchday, Golazo, Glasshouse, Scorebar and Crestline join the Premium library with framed crests, broadcast colour, frosted glass and classic scorer lists.</p></div>
         </article>
         <article class="changelog-item">
           <span class="changelog-number" aria-hidden="true">02</span>
-          <div><h3>A live Premium studio</h3><p>Adjust team-side colours, shading, type, labels and score size while a compact preview updates beside your controls.</p></div>
+          <div><h3>A live Premium studio</h3><p>Search, preview and pick any design in the gallery, then adjust team-side colours, shading, type, labels and score size while a compact preview updates beside your controls.</p></div>
         </article>
         <article class="changelog-item">
           <span class="changelog-number" aria-hidden="true">03</span>
@@ -513,7 +515,7 @@
         </article>
         <article class="changelog-item">
           <span class="changelog-number" aria-hidden="true">04</span>
-          <div><h3>Ready to share</h3><p>Save a high-resolution 3072 × 3840 PNG and revisit your 10 most recent designs.</p></div>
+          <div><h3>Ready to share</h3><p>Save a 3072 × 3840 PNG and revisit your 10 most recent designs.</p></div>
         </article>
       </div>
       <button type="button" id="changelogContinue" class="btn primary auth-submit">Explore FSRM</button>
