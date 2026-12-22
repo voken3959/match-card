@@ -4,6 +4,8 @@ import { isFormatId } from "./formats.js";
 import { initAuth } from "./auth-ui.js";
 import { initLayoutEditor } from "./layout-ui.js";
 import { initDesignPicker } from "./design-ui.js";
+import { initCardEditor } from "./editor-ui.js";
+import { normalizeCustomization } from "./customization.js";
 import { enhancePhoto, makeCanvas } from "./photo.js";
 import { createBgUI } from "./bg-ui.js";
 import { createLimits } from "./limits.js";
@@ -372,6 +374,7 @@ function snapshot() {
     format: state.format || "classic",
     layout: clone(state.layout || {}),
     designLayouts: clone(state.designLayouts || {}),
+    customization: normalizeCustomization(state.customization),
     photo: historyPhoto(),
     zoom: Number(state.zoom) || 1,
     thumb: historyThumb(),
@@ -504,6 +507,7 @@ async function restoreRecord(rec) {
         }
       }
     }
+    state.customization = normalizeCustomization(rec.customization);
     state.logos = { home: null, away: null };
     state.logosAlt = { home: null, away: null };
     state.leagueLogo = null;
@@ -632,6 +636,7 @@ async function init() {
   bindEvents();
   const syncLayoutUI = initLayoutEditor({ canvas, state, W, H, getLayoutItems, render });
   const syncDesignUI = initDesignPicker({ state, render });
+  const syncCardEditor = initCardEditor({ state, render, getLayoutItems, W, H });
   limits.bind();
   try {
     historyStore = await openHistory();
@@ -642,6 +647,7 @@ async function init() {
   setAfterRender(() => {
     syncLayoutUI();
     syncDesignUI();
+    syncCardEditor();
     syncCanvasWrap();
     bgUI.syncPhotoUI();
     limits.sync();

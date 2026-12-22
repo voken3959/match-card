@@ -2,6 +2,7 @@
 import { LAYOUT_ORDER, buildLayoutItems } from "./layout.js";
 import { computeCardLayout } from "./formats.js";
 import { drawEventIcon } from "./card-icons.js";
+import { DEFAULT_CUSTOMIZATION, colorWithAlpha, fontFamilyFor, getCustomization } from "./customization.js";
 
 const canvas = document.getElementById("card");
 const mainCtx = canvas.getContext("2d");
@@ -10,8 +11,15 @@ let shadowK = 1;
 const W = 1080;
 const H = 1350;
 const WATERMARK = "fsrm-app.vercel.app";
-const FONT = '"PT Sans"';
 const DEFAULT_BG = "#0d1a14";
+
+function customization() {
+  return getCustomization(state);
+}
+
+function cardFont() {
+  return fontFamilyFor(customization().font);
+}
 
 // Canvas shadows ignore the context scale, so scale them by hand for big exports.
 function setShadow(color, blur, oy) {
@@ -59,6 +67,7 @@ const state = {
   upload: null,
   zoom: 1,
   format: "classic",
+  customization: { ...DEFAULT_CUSTOMIZATION },
   layout: {},
   designLayouts: {},
   leagueLogo: null,
@@ -68,10 +77,12 @@ const state = {
 /* Fonts                                                               */
 /* ------------------------------------------------------------------ */
 const FONTS_READY = Promise.all([
-  document.fonts.load(`700 170px ${FONT}`),
-  document.fonts.load(`700 22px ${FONT}`),
-  document.fonts.load(`700 20px ${FONT}`),
-  document.fonts.load(`400 16px ${FONT}`),
+  document.fonts.load(`700 170px ${fontFamilyFor(DEFAULT_CUSTOMIZATION.font)}`),
+  document.fonts.load(`700 22px ${fontFamilyFor(DEFAULT_CUSTOMIZATION.font)}`),
+  document.fonts.load(`700 20px ${fontFamilyFor(DEFAULT_CUSTOMIZATION.font)}`),
+  document.fonts.load(`400 16px ${fontFamilyFor(DEFAULT_CUSTOMIZATION.font)}`),
+  document.fonts.load(`700 170px ${fontFamilyFor("space-grotesk")}`),
+  document.fonts.load(`400 16px ${fontFamilyFor("space-grotesk")}`),
 ]).catch(() => {});
 
 /* ------------------------------------------------------------------ */
@@ -97,18 +108,22 @@ function drawPhoto() {
 /* Drawing: overlays, crests, score, label                             */
 /* ------------------------------------------------------------------ */
 function drawOverlays() {
+  const isPhoto = state.bg.type === "photo";
+  const photoShade = isPhoto
+    ? customization().overlay / DEFAULT_CUSTOMIZATION.overlay
+    : 1;
   // Soft shade at the top so the watermark stays readable.
   const tg = ctx.createLinearGradient(0, 0, 0, H * 0.16);
-  tg.addColorStop(0, "rgba(0,0,0,0.24)");
+  tg.addColorStop(0, `rgba(0,0,0,${0.24 * photoShade})`);
   tg.addColorStop(1, "rgba(0,0,0,0)");
   ctx.fillStyle = tg;
   ctx.fillRect(0, 0, W, H * 0.16);
 
   // Vignette for photo backgrounds.
-  if (state.bg.type === "photo") {
+  if (isPhoto) {
     const vg = ctx.createRadialGradient(W * 0.5, H * 0.42, Math.min(W, H) * 0.3, W * 0.5, H * 0.5, Math.max(W, H) * 0.78);
     vg.addColorStop(0, "rgba(0,0,0,0)");
-    vg.addColorStop(1, "rgba(0,0,0,0.22)");
+    vg.addColorStop(1, `rgba(0,0,0,${0.22 * photoShade})`);
     ctx.fillStyle = vg;
     ctx.fillRect(0, 0, W, H);
   }
@@ -251,11 +266,18 @@ function panelPath(panel, forStroke) {
 
 function drawPanel(panel) {
   if (!panel) return;
+  const c = customization();
   ctx.save();
   panelPath(panel, false);
-  ctx.fillStyle = "rgba(0,0,0,0.44)";
+  ctx.fillStyle = c.panelColor === DEFAULT_CUSTOMIZATION.panelColor &&
+    c.panelOpacity === DEFAULT_CUSTOMIZATION.panelOpacity
+    ? "rgba(0,0,0,0.44)"
+    : colorWithAlpha(c.panelColor, c.panelOpacity);
   ctx.fill();
-  ctx.strokeStyle = "rgba(255,255,255,0.92)";
+  ctx.strokeStyle = colorWithAlpha(
+    c.accentColor === DEFAULT_CUSTOMIZATION.accentColor ? c.textColor : c.accentColor,
+    0.92,
+  );
   ctx.lineWidth = 2.5;
   panelPath(panel, true);
   ctx.stroke();
@@ -264,16 +286,21 @@ function drawPanel(panel) {
 
 function drawSplitPanel(panel) {
   if (!panel) return;
+  const c = customization();
+  const customPanel = c.panelColor !== DEFAULT_CUSTOMIZATION.panelColor ||
+    c.panelOpacity !== DEFAULT_CUSTOMIZATION.panelOpacity;
   ctx.save();
   panelPath(panel, false);
   ctx.clip();
-  const base = ctx.createLinearGradient(0, panel.y, 0, H);
-  base.addColorStop(0, "rgba(12, 19, 34, 0.9)");
-  base.addColorStop(1, "rgba(8, 10, 20, 0.96)");
-  ctx.fillStyle = base;
+  const base = customPanel ? null : ctx.createLinearGradient(0, panel.y, 0, H);
+  if (base) {
+    base.addColorStop(0, "rgba(12, 19, 34, 0.9)");
+    base.addColorStop(1, "rgba(8, 10, 20, 0.96)");
+  }
+  ctx.fillStyle = customPanel ? colorWithAlpha(c.panelColor, c.panelOpacity) : base;
   ctx.fillRect(panel.x, panel.y, panel.w, panel.h);
 
-  ctx.fillStyle = "rgba(55, 116, 164, 0.28)";
+  ctx.fillStyle = customPanel ? colorWithAlpha(c.accentColor, 0.28) : "rgba(55, 116, 164, 0.28)";
   ctx.beginPath();
   ctx.moveTo(panel.x, panel.y);
   ctx.lineTo(W * 0.54, panel.y);
@@ -282,7 +309,7 @@ function drawSplitPanel(panel) {
   ctx.closePath();
   ctx.fill();
 
-  ctx.fillStyle = "rgba(166, 68, 96, 0.28)";
+  ctx.fillStyle = customPanel ? colorWithAlpha(c.accentColor, 0.18) : "rgba(166, 68, 96, 0.28)";
   ctx.beginPath();
   ctx.moveTo(W * 0.54, panel.y);
   ctx.lineTo(panel.x + panel.w, panel.y);
@@ -307,7 +334,7 @@ function drawSplitPanel(panel) {
   ctx.restore();
 
   ctx.save();
-  ctx.strokeStyle = "rgba(255,255,255,0.9)";
+  ctx.strokeStyle = colorWithAlpha(c.textColor, 0.9);
   ctx.lineWidth = 2.5;
   panelPath(panel, true);
   ctx.stroke();
@@ -326,6 +353,9 @@ function drawWave(wave) {
   ctx.lineTo(0, H);
   ctx.closePath();
   ctx.clip();
+  const c = customization();
+  const customPanel = c.panelColor !== DEFAULT_CUSTOMIZATION.panelColor ||
+    c.panelOpacity !== DEFAULT_CUSTOMIZATION.panelOpacity;
   const g = ctx.createLinearGradient(0, Math.min(topLeft, topRight), 0, H);
   if (style === "pitchside") {
     g.addColorStop(0, "rgba(61, 133, 92, 0.86)");
@@ -341,8 +371,12 @@ function drawWave(wave) {
     g.addColorStop(0.68, "rgba(42, 29, 102, 0.96)");
     g.addColorStop(1, "rgba(21, 13, 56, 0.98)");
   }
-  ctx.fillStyle = g;
+  ctx.fillStyle = customPanel ? colorWithAlpha(c.panelColor, c.panelOpacity) : g;
   ctx.fill();
+  if (c.accentColor !== DEFAULT_CUSTOMIZATION.accentColor) {
+    ctx.fillStyle = colorWithAlpha(c.accentColor, 0.18);
+    ctx.fillRect(0, 0, W, H);
+  }
   if (style === "pitchside") {
     ctx.strokeStyle = "rgba(240,255,244,0.16)";
     ctx.lineWidth = 3;
@@ -381,14 +415,19 @@ function drawCrestTile(cx, cy, tile, fill) {
 
 function drawCrests(badge, items) {
   if (!state.match || !badge) return;
+  const c = customization();
   const homeCrest = crestFor(state.logos.home, state.logosAlt.home, state.crestMode);
   const awayCrest = crestFor(state.logos.away, state.logosAlt.away, state.crestMode);
   withItemTransform(items?.home, () => {
-    if (badge.tiles) drawCrestTile(badge.home.cx, badge.home.cy, badge.tiles, badge.tiles.home);
+    const fill = c.accentColor === DEFAULT_CUSTOMIZATION.accentColor
+      ? badge.tiles?.home : colorWithAlpha(c.accentColor, 0.4);
+    if (badge.tiles) drawCrestTile(badge.home.cx, badge.home.cy, badge.tiles, fill);
     drawCrest(homeCrest, badge.home.cx, badge.home.cy, badge.box);
   });
   withItemTransform(items?.away, () => {
-    if (badge.tiles) drawCrestTile(badge.away.cx, badge.away.cy, badge.tiles, badge.tiles.away);
+    const fill = c.accentColor === DEFAULT_CUSTOMIZATION.accentColor
+      ? badge.tiles?.away : colorWithAlpha(c.accentColor, 0.28);
+    if (badge.tiles) drawCrestTile(badge.away.cx, badge.away.cy, badge.tiles, fill);
     drawCrest(awayCrest, badge.away.cx, badge.away.cy, badge.box);
   });
 }
@@ -398,9 +437,9 @@ function drawNumber(str, cx, baseline, size) {
   ctx.save();
   ctx.textAlign = "center";
   ctx.textBaseline = "alphabetic";
-  ctx.fillStyle = "#ffffff";
+  ctx.fillStyle = customization().textColor;
   setShadow("rgba(0,0,0,0.5)", 30, 8);
-  ctx.font = `${SCORE_WEIGHT} ${size}px ${FONT}`;
+  ctx.font = `${SCORE_WEIGHT} ${size}px ${cardFont()}`;
   ctx.fillText(str, cx, baseline);
   ctx.restore();
 }
@@ -441,7 +480,10 @@ function drawLabel(lbl) {
   ctx.save();
   setShadow("rgba(0,0,0,0.55)", 14, 3);
   const lines = Array.isArray(lbl.lines) && lbl.lines.length ? lbl.lines : [lbl.text];
-  const fill = lbl.fill || "rgba(255,255,255,0.94)";
+  const c = customization();
+  const fill = c.textColor === DEFAULT_CUSTOMIZATION.textColor
+    ? (lbl.fill || "rgba(255,255,255,0.94)")
+    : colorWithAlpha(c.textColor, 0.97);
   for (let i = 0; i < lines.length; i++) {
     drawTrackedCenter(lines[i], lbl.cx, lbl.baseline + i * (lbl.lineH || 0), lbl.tracking, lbl.font, fill);
   }
@@ -501,6 +543,7 @@ function drawScorers(sc) {
   if (!sc || !sc.cols) return;
   const { top, lh, fs, home, away, cols } = sc;
   const r = cols.r || Math.max(7, fs * 0.44);
+  const textColor = customization().textColor;
   ctx.save();
   ctx.textBaseline = "alphabetic";
   setShadow("rgba(0,0,0,0.55)", 10, 2);
@@ -512,24 +555,24 @@ function drawScorers(sc) {
     const a = away[i];
     // Home: name, time, icon (icon near the centre).
     if (h) {
-      ctx.font = `700 ${fs}px ${FONT}`;
+      ctx.font = `700 ${fs}px ${cardFont()}`;
       ctx.textAlign = "right";
-      ctx.fillStyle = "rgba(255,255,255,0.97)";
+      ctx.fillStyle = colorWithAlpha(textColor, 0.97);
       ctx.fillText(h.name, cols.homeNameRight, base);
-      ctx.fillStyle = "rgba(255,255,255,0.80)";
-      ctx.font = `400 ${fs}px ${FONT}`;
+      ctx.fillStyle = colorWithAlpha(textColor, 0.8);
+      ctx.font = `400 ${fs}px ${cardFont()}`;
       ctx.fillText(h.time, cols.homeMinRight, base);
       drawScorerIcon(h.kind, cols.homeIconX, cy, r);
     }
     // Away: icon (near the centre), time, name.
     if (a) {
       drawScorerIcon(a.kind, cols.awayIconX, cy, r);
-      ctx.font = `400 ${fs}px ${FONT}`;
+      ctx.font = `400 ${fs}px ${cardFont()}`;
       ctx.textAlign = "left";
-      ctx.fillStyle = "rgba(255,255,255,0.80)";
+      ctx.fillStyle = colorWithAlpha(textColor, 0.8);
       ctx.fillText(a.time, cols.awayMinLeft, base);
-      ctx.fillStyle = "rgba(255,255,255,0.97)";
-      ctx.font = `700 ${fs}px ${FONT}`;
+      ctx.fillStyle = colorWithAlpha(textColor, 0.97);
+      ctx.font = `700 ${fs}px ${cardFont()}`;
       ctx.fillText(a.name, cols.awayNameLeft, base);
     }
   }
@@ -540,11 +583,12 @@ function drawTeams(teams) {
   if (!teams) return;
   ctx.save();
   setShadow("rgba(0,0,0,0.45)", 10, 2);
+  const fill = colorWithAlpha(customization().textColor, 0.97);
   if (teams.home) {
-    drawTrackedCenter(teams.home.text, teams.home.x, teams.baseline, teams.tracking, teams.font, teams.fill);
+    drawTrackedCenter(teams.home.text, teams.home.x, teams.baseline, teams.tracking, teams.font, fill);
   }
   if (teams.away) {
-    drawTrackedCenter(teams.away.text, teams.away.x, teams.baseline, teams.tracking, teams.font, teams.fill);
+    drawTrackedCenter(teams.away.text, teams.away.x, teams.baseline, teams.tracking, teams.font, fill);
   }
   ctx.restore();
 }
@@ -553,7 +597,7 @@ function drawWatermark(pos) {
   if (state.premium) return;
   const { x: startX = 56, y = 66 } = pos || {};
   ctx.save();
-  ctx.font = `700 16px ${FONT}`;
+  ctx.font = `700 16px ${cardFont()}`;
   ctx.textAlign = "left";
   ctx.textBaseline = "alphabetic";
   ctx.fillStyle = "rgba(255,255,255,0.6)";
@@ -572,7 +616,7 @@ function drawCard() {
   if (state.bg.type === "photo" && state.bgImg) {
     drawPhoto();
   } else {
-    ctx.fillStyle = DEFAULT_BG;
+    ctx.fillStyle = customization().backgroundColor || DEFAULT_BG;
     ctx.fillRect(0, 0, W, H);
   }
 

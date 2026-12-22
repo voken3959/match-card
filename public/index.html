@@ -11,6 +11,7 @@
   <link rel="preload" href="/fonts/ptsans-400.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/fonts/ptsans-700.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/editor.css">
   <link rel="stylesheet" href="/dialogs.css">
   <link rel="stylesheet" href="/panels.css">
   <link rel="stylesheet" href="/giveaway.css">
@@ -103,6 +104,139 @@
           <div id="formatOpts" class="format-opts" role="group" aria-label="Card design"></div>
           <span id="formatPremium" class="format-premium" hidden>Full Time with Premium</span>
         </div>
+        <div class="editor-launch">
+          <button type="button" id="customizeBtn" class="btn premium editor-launch-button" aria-controls="cardEditor" aria-expanded="false" hidden>Customize with Premium</button>
+        </div>
+        <section id="cardEditor" class="card-editor" aria-labelledby="editorTitle" hidden>
+          <div class="editor-heading">
+            <div>
+              <p class="editor-kicker">Premium studio</p>
+              <h2 id="editorTitle">Card editor</h2>
+              <p class="editor-description">Build a look that feels like your club. Your changes preview instantly.</p>
+            </div>
+            <button type="button" id="editorClose" class="editor-close" aria-label="Close card editor">
+              <svg class="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg>
+            </button>
+          </div>
+          <div class="editor-tabs" role="tablist" aria-label="Card editor sections">
+            <button type="button" class="editor-tab" id="editorTabStyle" role="tab" data-editor-tab="style" aria-controls="editorPanelStyle" aria-selected="true">Style</button>
+            <button type="button" class="editor-tab" id="editorTabType" role="tab" data-editor-tab="type" aria-controls="editorPanelType" aria-selected="false" tabindex="-1">Type</button>
+            <button type="button" class="editor-tab" id="editorTabContent" role="tab" data-editor-tab="content" aria-controls="editorPanelContent" aria-selected="false" tabindex="-1">Content</button>
+            <button type="button" class="editor-tab" id="editorTabLayout" role="tab" data-editor-tab="layout" aria-controls="editorPanelLayout" aria-selected="false" tabindex="-1">Layout</button>
+          </div>
+          <div class="editor-panels">
+            <section id="editorPanelStyle" class="editor-panel" role="tabpanel" data-editor-panel="style" aria-labelledby="editorTabStyle" tabindex="0">
+              <div class="editor-panel-heading">
+                <div>
+                  <h3>Set the atmosphere</h3>
+                  <p>Start from a mood, then dial in every colour.</p>
+                </div>
+              </div>
+              <div class="editor-presets" role="group" aria-label="Colour themes">
+                <button type="button" class="editor-preset" data-editor-preset="original"><span class="preset-swatch preset-original" aria-hidden="true"></span><span>Original</span></button>
+                <button type="button" class="editor-preset" data-editor-preset="midnight"><span class="preset-swatch preset-midnight" aria-hidden="true"></span><span>Midnight</span></button>
+                <button type="button" class="editor-preset" data-editor-preset="pitch"><span class="preset-swatch preset-pitch" aria-hidden="true"></span><span>Pitch</span></button>
+                <button type="button" class="editor-preset" data-editor-preset="floodlight"><span class="preset-swatch preset-floodlight" aria-hidden="true"></span><span>Floodlight</span></button>
+              </div>
+              <div class="editor-color-grid">
+                <label class="editor-field editor-color-field" for="editorBackgroundColor">
+                  <span class="editor-field-title">Background</span><span class="editor-field-hint">Base card colour</span>
+                  <input id="editorBackgroundColor" type="color" value="#0d1a14">
+                </label>
+                <label class="editor-field editor-color-field" for="editorPanelColor">
+                  <span class="editor-field-title">Panels</span><span class="editor-field-hint">Score and detail panels</span>
+                  <input id="editorPanelColor" type="color" value="#08080c">
+                </label>
+                <label class="editor-field editor-color-field" for="editorAccentColor">
+                  <span class="editor-field-title">Accent</span><span class="editor-field-hint">Highlights and details</span>
+                  <input id="editorAccentColor" type="color" value="#f4ae3f">
+                </label>
+                <label class="editor-field editor-color-field" for="editorTextColor">
+                  <span class="editor-field-title">Text</span><span class="editor-field-hint">Typography on the card</span>
+                  <input id="editorTextColor" type="color" value="#ffffff">
+                </label>
+              </div>
+              <div class="editor-range-field">
+                <div class="editor-range-heading">
+                  <label for="editorPanelOpacity">Panel strength</label>
+                  <output id="editorPanelOpacityValue" for="editorPanelOpacity">44%</output>
+                </div>
+                <input id="editorPanelOpacity" type="range" min="15" max="85" step="1" value="44" aria-describedby="editorPanelOpacityHelp">
+                <p id="editorPanelOpacityHelp" class="editor-field-hint">Adjust how solid the score panels feel.</p>
+              </div>
+              <div class="editor-range-field">
+                <div class="editor-range-heading">
+                  <label for="editorOverlay">Photo shade</label>
+                  <output id="editorOverlayValue" for="editorOverlay">24%</output>
+                </div>
+                <input id="editorOverlay" type="range" min="0" max="60" step="1" value="24" aria-describedby="editorOverlayHelp">
+                <p id="editorOverlayHelp" class="editor-field-hint">Add contrast over the background photo.</p>
+              </div>
+              <div class="editor-panel-footer">
+                <span class="editor-footer-note">Colour changes are saved with this design.</span>
+                <button type="button" id="editorResetAppearance" class="btn ghost small">Reset appearance</button>
+              </div>
+            </section>
+            <section id="editorPanelType" class="editor-panel" role="tabpanel" data-editor-panel="type" aria-labelledby="editorTabType" tabindex="0" hidden>
+              <div class="editor-panel-heading">
+                <div>
+                  <h3>Give it a voice</h3>
+                  <p>Choose the typeface and add a signature label.</p>
+                </div>
+              </div>
+              <label class="editor-field" for="editorFont">
+                <span class="editor-field-title">Typeface</span>
+                <span class="editor-field-hint">Used throughout your score card</span>
+                <select id="editorFont" class="editor-select">
+                  <option value="pt-sans">PT Sans · Classic</option>
+                  <option value="space-grotesk">Space Grotesk · Modern</option>
+                </select>
+              </label>
+              <label class="editor-field" for="editorLabel">
+                <span class="editor-field-title">Your match label</span>
+                <span class="editor-field-hint">Optional personal touch · up to 40 characters</span>
+                <input id="editorLabel" class="editor-text-input" type="text" maxlength="40" placeholder="e.g. Derby day" autocomplete="off">
+              </label>
+            </section>
+            <section id="editorPanelContent" class="editor-panel" role="tabpanel" data-editor-panel="content" aria-labelledby="editorTabContent" tabindex="0" hidden>
+              <div class="editor-panel-heading">
+                <div>
+                  <h3>Choose what stands out</h3>
+                  <p>Keep the details that matter front and centre.</p>
+                </div>
+              </div>
+              <label class="editor-toggle" for="editorShowLeagueLogo">
+                <span class="editor-toggle-copy"><span class="editor-field-title">League logo</span><span class="editor-field-hint">Show competition branding on the card</span></span>
+                <input id="editorShowLeagueLogo" type="checkbox" checked>
+                <span class="editor-switch" aria-hidden="true"></span>
+              </label>
+              <div class="editor-range-field">
+                <div class="editor-range-heading">
+                  <label for="editorScoreScale">Score size</label>
+                  <output id="editorScoreScaleValue" for="editorScoreScale">100%</output>
+                </div>
+                <input id="editorScoreScale" type="range" min="50" max="180" step="1" value="100" aria-describedby="editorScoreScaleHelp">
+                <p id="editorScoreScaleHelp" class="editor-field-hint">Make the final score the hero of your design.</p>
+              </div>
+            </section>
+            <section id="editorPanelLayout" class="editor-panel" role="tabpanel" data-editor-panel="layout" aria-labelledby="editorTabLayout" tabindex="0" hidden>
+              <div class="editor-panel-heading">
+                <div>
+                  <h3>Compose your card</h3>
+                  <p>Move and resize card elements directly in the preview.</p>
+                </div>
+              </div>
+              <div class="editor-layout-card">
+                <span class="editor-layout-icon" aria-hidden="true">↗</span>
+                <div><strong>Freeform layout</strong><p>Drag elements into place on your card preview.</p></div>
+              </div>
+              <div class="editor-layout-actions">
+                <button type="button" id="editorLayoutButton" class="btn primary">Edit layout</button>
+                <button type="button" id="editorResetLayoutButton" class="btn ghost">Reset layout</button>
+              </div>
+            </section>
+          </div>
+        </section>
         <div id="layoutBar" class="layout-bar" hidden>
           <div class="layout-top">
             <span id="layoutHint" class="hint"></span>

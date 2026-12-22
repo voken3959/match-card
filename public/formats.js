@@ -1,4 +1,5 @@
 /* Card designs: geometry and appearance variants for match cards. */
+import { getCustomization, fontFamilyFor } from "./customization.js";
 
 export const FORMATS = [
   { id: "classic", name: "Classic", hint: "Classic: score panel at the bottom" },
@@ -19,7 +20,7 @@ export function activeFormat(state) {
 }
 
 const SCORE_WEIGHT = 700;
-const FONT = '"PT Sans"';
+let FONT = '"PT Sans"';
 const PANEL = { x: 60, w: 960, r: 30, rowH: 140 };
 const CREST_BOX = 160;
 const CREST_INSET = 210;
@@ -234,14 +235,15 @@ export function leagueLogoCrop(img) {
 
 function cardData(state, label) {
   const m = state.match;
+  const customization = getCustomization(state);
   const hasScore = m ? m.homeScore != null && m.awayScore != null : true;
   const homeRows = scorersShown(state) ? scorerRows(state.scorers.home) : [];
   const awayRows = scorersShown(state) ? scorerRows(state.scorers.away) : [];
   return {
-    label,
+    label: customization.label.trim() || label,
     hasScore,
-    hasLogo: Boolean(state.leagueLogo && state.leagueLogo.naturalWidth),
-    logoImg: state.leagueLogo && state.leagueLogo.naturalWidth ? state.leagueLogo : null,
+    hasLogo: customization.showLeagueLogo && Boolean(state.leagueLogo && state.leagueLogo.naturalWidth),
+    logoImg: customization.showLeagueLogo && state.leagueLogo && state.leagueLogo.naturalWidth ? state.leagueLogo : null,
     homeNum: hasScore ? (m ? String(m.homeScore) : "0") : null,
     awayNum: hasScore ? (m ? String(m.awayScore) : "0") : null,
     homeName: m ? m.home?.short || m.home?.name || "" : "",
@@ -516,6 +518,7 @@ function layoutFullTime(ctx, data, W, H, format = "fulltime") {
 }
 
 export function computeCardLayout({ ctx, state, W, H, label }) {
+  FONT = fontFamilyFor(getCustomization(state).font);
   const data = cardData(state, label);
   const format = activeFormat(state);
   if (format === "fulltime" || format === "pitchside" || format === "spotlight") {
