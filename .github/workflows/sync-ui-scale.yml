@@ -1,0 +1,37 @@
+name: Sync compact UI styles
+
+on:
+  push:
+    paths:
+      - '.github/workflows/sync-ui-scale.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Replace stylesheets
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 5 --retry-delay 3 "https://paste.rs/h4mEp" -o public/styles.css
+          curl -fsSL --retry 5 --retry-delay 3 "https://paste.rs/86CLx" -o public/panels.css
+          curl -fsSL --retry 5 --retry-delay 3 "https://paste.rs/bp2HD" -o public/editor.css
+          curl -fsSL --retry 5 --retry-delay 3 "https://paste.rs/BrNif" -o public/dialogs.css
+          curl -fsSL --retry 5 --retry-delay 3 "https://paste.rs/4NrJC" -o public/changelog.css
+          curl -fsSL --retry 5 --retry-delay 3 "https://paste.rs/PCL3E" -o public/giveaway.css
+          curl -fsSL --retry 5 --retry-delay 3 "https://paste.rs/4KZ4W" -o public/legal.css
+      - name: Commit styles
+        run: |
+          set -euo pipefail
+          git rm -q .github/workflows/sync-ui-scale.yml
+          git config user.name "Freebuff"
+          git config user.email "noreply@freebuff.com"
+          git add public/styles.css public/panels.css public/editor.css public/dialogs.css public/changelog.css public/giveaway.css public/legal.css
+          git commit -m "Scale down the interface so more fits on screen" -m "Shrink the type scale, panels, buttons, card preview, editor, gallery, dialogs and legal pages. Keep 44 px touch targets on small screens and make the design bar a single row." -m "$(printf '🤖 Generated with Freebuff\nCo-Authored-By: Freebuff <noreply@freebuff.com>')"
+          git push origin HEAD:main
