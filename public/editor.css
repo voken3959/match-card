@@ -29,7 +29,7 @@
   position: relative;
   margin: 0 0 16px;
   padding: clamp(18px, 3vw, 28px);
-  overflow: hidden;
+  overflow: visible;
   border: 1px solid rgba(244, 174, 63, 0.28);
   border-radius: var(--r-surface);
   background:
@@ -129,6 +129,39 @@
 
 .editor-panel { padding-top: 23px; }
 .editor-panel[hidden] { display: none; }
+.editor-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(210px, 30%);
+  align-items: start;
+  gap: clamp(16px, 2.5vw, 28px);
+}
+.editor-preview {
+  position: sticky;
+  top: 16px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--editor-line);
+  border-radius: var(--r-inset);
+  background: rgba(8, 6, 12, 0.48);
+}
+.editor-preview[hidden],
+.editor-pitchside-colors[hidden] { display: none; }
+.editor-preview-title {
+  margin: 0 0 9px;
+  color: var(--muted);
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.editor-preview canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 8px;
+}
 .editor-panel-heading { margin-bottom: 17px; }
 .editor-panel-heading h3 {
   margin: 0;
@@ -204,6 +237,7 @@
   gap: 9px;
   margin-bottom: 19px;
 }
+.editor-pitchside-colors { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: -8px; }
 
 .editor-field {
   display: flex;
@@ -404,6 +438,9 @@
   .editor-launch { margin-bottom: 10px; }
   .editor-launch-button { width: 100%; }
   .card-editor { padding: 17px; border-radius: var(--r-inset); }
+  .editor-workspace { grid-template-columns: 1fr; }
+  .editor-controls { grid-row: 2; }
+  .editor-preview { grid-row: 1; position: sticky; width: min(100%, 160px); justify-self: center; }
   .editor-heading { margin-bottom: 16px; }
   .editor-presets { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .editor-preset { flex-direction: row; align-items: center; padding: 8px; font-size: 12px; }

@@ -373,6 +373,28 @@ function drawWave(wave) {
   }
   ctx.fillStyle = customPanel ? colorWithAlpha(c.panelColor, c.panelOpacity) : g;
   ctx.fill();
+  if (style === "pitchside") {
+    if (c.homeColor !== DEFAULT_CUSTOMIZATION.homeColor) {
+      ctx.fillStyle = colorWithAlpha(c.homeColor, 0.86);
+      ctx.beginPath();
+      ctx.moveTo(0, topLeft);
+      ctx.lineTo(W * 0.54, topRight);
+      ctx.lineTo(W * 0.46, H);
+      ctx.lineTo(0, H);
+      ctx.closePath();
+      ctx.fill();
+    }
+    if (c.awayColor !== DEFAULT_CUSTOMIZATION.awayColor) {
+      ctx.fillStyle = colorWithAlpha(c.awayColor, 0.86);
+      ctx.beginPath();
+      ctx.moveTo(W * 0.54, topRight);
+      ctx.lineTo(W, topRight);
+      ctx.lineTo(W, H);
+      ctx.lineTo(W * 0.46, H);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
   if (c.accentColor !== DEFAULT_CUSTOMIZATION.accentColor) {
     ctx.fillStyle = colorWithAlpha(c.accentColor, 0.18);
     ctx.fillRect(0, 0, W, H);
