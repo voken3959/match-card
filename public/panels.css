@@ -246,7 +246,7 @@
   flex: 1;
   min-width: 0;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 3px;
 }
 .fmt-btn {
@@ -334,6 +334,31 @@
 .fmt-btn[data-fmt="spotlight"] .fmt-glyph::after {
   inset: 0;
   background: radial-gradient(circle at 50% 70%, #f5ad69, #794151 72%);
+}
+.fmt-btn[data-fmt="scoreline"] .fmt-glyph::after {
+  left: 0;
+  right: 0;
+  bottom: 3px;
+  height: 7px;
+  background: linear-gradient(180deg, #f1c36e 0 2px, #293342 2px 100%);
+}
+.fmt-btn[data-fmt="touchline"] .fmt-glyph::after {
+  inset: 0;
+  background:
+    linear-gradient(90deg, transparent 48%, rgba(255,255,255,.7) 49% 51%, transparent 52%),
+    linear-gradient(180deg, #41875d, #17452e);
+}
+.fmt-btn[data-fmt="derby"] .fmt-glyph::after {
+  inset: 0;
+  background: linear-gradient(135deg, #507cb1 0 48%, #8e3f54 52% 100%);
+}
+.fmt-btn[data-fmt="floodlights"] .fmt-glyph::after {
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 100%, #d2e8de 0, #4a8292 40%, #111a31 80%);
+}
+.fmt-btn[data-fmt="champions"] .fmt-glyph::after {
+  inset: 0;
+  background: linear-gradient(180deg, #c59b4f 0 3px, #322619 3px 100%);
 }
 .fmt-name {
   min-width: 0;

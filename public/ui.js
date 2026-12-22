@@ -6,6 +6,7 @@ import { initLayoutEditor } from "./layout-ui.js";
 import { initDesignPicker } from "./design-ui.js";
 import { initCardEditor } from "./editor-ui.js";
 import { normalizeCustomization } from "./customization.js";
+import { initChangelog } from "./changelog.js";
 import { enhancePhoto, makeCanvas } from "./photo.js";
 import { createBgUI } from "./bg-ui.js";
 import { createLimits } from "./limits.js";
@@ -626,7 +627,7 @@ function bindEvents() {
 function syncCanvasWrap() {
   const wrap = document.querySelector(".canvas-wrap");
   if (!wrap) return;
-  wrap.dataset.format = state.match ? (state.premium === true ? state.format || "classic" : "classic") : "";
+  wrap.dataset.format = state.match ? state.format || "classic" : "";
   const ov = document.getElementById("layoutOverlay");
   wrap.classList.toggle("editing", Boolean(ov && !ov.hidden));
 }
@@ -656,6 +657,7 @@ async function init() {
   initAuth({ els, state, render, setStatus });
   bgUI.syncPhotoUI();
   render();
+  initChangelog();
   const q = new URLSearchParams(location.search).get("q");
   if (q) {
     els.q.value = q;

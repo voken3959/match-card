@@ -2,11 +2,16 @@
 import { getCustomization, fontFamilyFor } from "./customization.js";
 
 export const FORMATS = [
-  { id: "classic", name: "Classic", hint: "Classic: score panel at the bottom" },
-  { id: "fulltime", name: "Full Time", hint: "Full Time: big score over a purple wave" },
-  { id: "split", name: "Split Score", hint: "Split Score: home and away colours frame the score" },
-  { id: "pitchside", name: "Pitchside", hint: "Pitchside: a field-inspired green finish" },
-  { id: "spotlight", name: "Spotlight", hint: "Spotlight: a warm glow behind the final score" },
+  { id: "classic", name: "Classic", hint: "Classic: score panel at the bottom", premium: false },
+  { id: "scoreline", name: "Scoreline", hint: "Scoreline: a clean, simple lower-third", premium: false },
+  { id: "touchline", name: "Touchline", hint: "Touchline: a minimal field-marked score panel", premium: false },
+  { id: "fulltime", name: "Full Time", hint: "Full Time: big score over a purple wave", premium: true },
+  { id: "split", name: "Split Score", hint: "Split Score: home and away colours frame the score", premium: true },
+  { id: "pitchside", name: "Pitchside", hint: "Pitchside: a field-inspired green finish", premium: true },
+  { id: "spotlight", name: "Spotlight", hint: "Spotlight: a warm glow behind the final score", premium: true },
+  { id: "derby", name: "Derby", hint: "Derby: a dramatic two-colour rivalry wave", premium: true },
+  { id: "floodlights", name: "Floodlights", hint: "Floodlights: stadium glows over a night finish", premium: true },
+  { id: "champions", name: "Champions", hint: "Champions: an elegant gold-trim finish", premium: true },
 ];
 const FORMAT_IDS = new Set(FORMATS.map((f) => f.id));
 
@@ -14,9 +19,13 @@ export function isFormatId(id) {
   return FORMAT_IDS.has(id);
 }
 
+export function isPremiumFormat(id) {
+  return FORMATS.find((format) => format.id === id)?.premium ?? true;
+}
+
 export function activeFormat(state) {
-  if (state.premium === true && isFormatId(state.format)) return state.format;
-  return "classic";
+  const format = FORMATS.find((item) => item.id === state.format);
+  return format && (!format.premium || state.premium === true) ? format.id : "classic";
 }
 
 const SCORE_WEIGHT = 700;
@@ -521,8 +530,14 @@ export function computeCardLayout({ ctx, state, W, H, label }) {
   FONT = fontFamilyFor(getCustomization(state).font);
   const data = cardData(state, label);
   const format = activeFormat(state);
-  if (format === "fulltime" || format === "pitchside" || format === "spotlight") {
+  if (["fulltime", "pitchside", "spotlight", "derby", "floodlights", "champions"].includes(format)) {
     return layoutFullTime(ctx, data, W, H, format);
   }
-  return layoutClassic(ctx, data, W, H, format);
+  const layout = layoutClassic(ctx, data, W, H, format);
+  if (format === "scoreline") {
+    layout.panel = { ...layout.panel, x: 28, w: W - 56, r: 26 };
+  } else if (format === "touchline") {
+    layout.panel = { ...layout.panel, x: 76, w: W - 152, r: 20 };
+  }
+  return layout;
 }

@@ -241,8 +241,7 @@ a:hover { color: var(--ink); }
   height: 0.17em;
   margin-left: 0.07em;
   border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 14px rgba(244, 174, 63, 0.8);
+  background: var(--sage);
 }
 .tagline {
   order: 3;
