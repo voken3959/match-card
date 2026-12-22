@@ -392,6 +392,27 @@ export function luminance(hex) {
   return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
 }
 
+export const LIGHT_SURFACE_LUMINANCE = 0.56;
+
+// Adjust a tint so a recoloured crest stays distinct from its tile. On dark
+// tiles, lift dark colours (navy, blue, claret) to a brighter shade of the same
+// hue. On light tiles, deepen bright colours.
+export function contrastTint(hex, surface) {
+  if (!HEX_COLOR.test(String(hex || ""))) return hex;
+  const lum = luminance(hex);
+  if (surface > LIGHT_SURFACE_LUMINANCE) {
+    const cap = 0.34;
+    if (lum <= cap) return hex;
+    const darkLum = luminance("#1d1318");
+    const k = Math.min(0.85, (lum - cap) / Math.max(0.01, lum - darkLum));
+    return mixColor(hex, "#1d1318", k);
+  }
+  const floor = 0.46;
+  if (lum >= floor) return hex;
+  const k = Math.min(0.85, (floor - lum) / Math.max(0.01, 1 - lum));
+  return mixColor(hex, "#ffffff", k);
+}
+
 export function isHexColor(value) {
   return HEX_COLOR.test(String(value || ""));
 }

@@ -7,7 +7,7 @@ import {
 import { drawEventIcon } from "./card-icons.js";
 import {
   DEFAULT_CUSTOMIZATION, colorWithAlpha, fontFamilyFor, getCustomization,
-  defaultsForFormat, shadeColor, luminance,
+  defaultsForFormat, shadeColor, luminance, contrastTint, LIGHT_SURFACE_LUMINANCE,
 } from "./customization.js";
 
 const canvas = document.getElementById("card");
@@ -328,11 +328,14 @@ const blendOver = (top, alpha, under) => top * alpha + under * (1 - alpha);
 // Approximate how light the surface behind a crest is, after tile transparency.
 function crestSurfaceLuminance(format, c, side) {
   const top = luminance(c.panelColor);
-  if (format === "glasshouse") return blendOver(top, Math.min(1, Math.max(0.1, c.panelOpacity)), 0.4);
-  if (format === "matchday") return blendOver(top, Math.min(0.98, Math.max(0.55, c.panelOpacity)), 0.08);
-  if (format === "crestline") return blendOver(top, Math.min(0.92, Math.max(0.12, c.panelOpacity)), 0.05);
-  if (format === "scorebar") return blendOver(top, Math.min(1, Math.max(0.1, c.panelOpacity)), 0.05);
-  if (format === "golazo") return blendOver(top, Math.min(1, Math.max(0.1, c.panelOpacity)), 0.35);
+  const photo = state.bg.type === "photo" && state.bgImg;
+  const base = photo ? 0.34 : luminance(c.backgroundColor || "#0c0608");
+  const blend = (alpha) => blendOver(top, alpha, base);
+  if (format === "glasshouse") return blend(Math.min(1, Math.max(0.1, c.panelOpacity)));
+  if (format === "matchday") return blend(Math.min(0.98, Math.max(0.55, c.panelOpacity)));
+  if (format === "crestline") return blend(Math.min(0.92, Math.max(0.12, c.panelOpacity)));
+  if (format === "scorebar") return blend(Math.min(1, Math.max(0.1, c.panelOpacity)));
+  if (format === "golazo") return blend(Math.min(1, Math.max(0.1, c.panelOpacity)));
   if (format === "split") return luminance(side === "home" ? c.splitHomeColor : c.splitAwayColor);
   if (format === "derby") return luminance(side === "home" ? c.homeColor : c.awayColor);
   return top;
@@ -346,7 +349,7 @@ function altCrestForSurface(logo, logoAlt, format, side) {
   const surface = crestSurfaceLuminance(format, customization(format), side);
   // On a light tile the darker crest reads best; on a dark tile the lighter
   // alternate crest reads best.
-  if (surface > 0.56) return b < a - 0.02 ? logoAlt : logo;
+  if (surface > LIGHT_SURFACE_LUMINANCE) return b < a - 0.02 ? logoAlt : logo;
   return b >= a - 0.02 ? logoAlt : logo;
 }
 
@@ -367,9 +370,13 @@ function sideCrest(format, side) {
   const useAlt = Boolean(logoAlt) && altChoice === logoAlt && (mode === "alt" || altChoice !== logo);
   if (useAlt && logoAlt) {
     // Crestline colours a light alternative crest with the club's own crest
-    // colour, so the white logo picks up the team colour.
+    // colour, so the white logo picks up the team colour. Dark colours are
+    // lifted on dark tiles so the tint stays distinct from the original crest.
     if (format === "crestline" && shouldTintAlt(logo, logoAlt)) {
-      return tintedLogo(logoAlt, crestImageColor(logo || logoAlt, customization(format).accentColor));
+      const c = customization(format);
+      const base = crestImageColor(logo || logoAlt, c.accentColor);
+      const surface = crestSurfaceLuminance(format, c, side);
+      return tintedLogo(logoAlt, contrastTint(base, surface));
     }
     return logoAlt;
   }
