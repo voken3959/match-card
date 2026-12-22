@@ -2,50 +2,50 @@
 .giveaway {
   grid-area: giveaway;
   border-radius: var(--r-surface);
-  padding: 18px 22px 20px;
+  padding: 13px 16px 15px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 9px;
   min-width: 0;
 }
 .giveaway-head {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: wrap;
 }
 .giveaway-title {
   margin: 0;
   font-family: var(--font-display);
   font-weight: 700;
-  font-size: 11px;
+  font-size: 10px;
   letter-spacing: 0.18em;
   text-transform: uppercase;
   color: var(--sage);
 }
 .giveaway-free {
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.04em;
   color: var(--muted);
   border: 1px solid var(--line-strong);
   border-radius: 999px;
-  padding: 2px 9px;
+  padding: 2px 7px;
   line-height: 1.35;
 }
-.giveaway-list { display: flex; flex-direction: column; gap: 9px; }
+.giveaway-list { display: flex; flex-direction: column; gap: 7px; }
 .gv-card {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px 16px;
+  gap: 8px 12px;
   flex-wrap: wrap;
   background: rgba(255, 255, 255, 0.07);
   border: 1px solid var(--line);
   border-radius: var(--r-inset);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
-  padding: 14px 18px;
+  padding: 10px 13px;
 }
 .gv-open { border-color: var(--line-strong); }
 .gv-main {
@@ -53,9 +53,9 @@
   flex-direction: column;
   gap: 2px;
   min-width: 0;
-  flex: 1 1 280px;
+  flex: 1 1 240px;
 }
-.gv-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.gv-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .gv-title {
   margin: 0;
   font-family: var(--font-display);
@@ -67,10 +67,10 @@
 }
 .gv-badge {
   font-weight: 700;
-  font-size: 10px;
+  font-size: 9.5px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  padding: 2px 7px;
+  padding: 2px 5px;
   border-radius: 999px;
   border: 1px solid var(--line-strong);
   color: var(--muted);
@@ -81,22 +81,22 @@
 .gv-prize {
   margin: 0;
   font-weight: 700;
-  font-size: 13.5px;
+  font-size: 12px;
   line-height: 1.35;
   color: var(--ink-2);
 }
-.gv-meta { margin: 0; font-size: 12.5px; line-height: 1.4; color: var(--muted); }
+.gv-meta { margin: 0; font-size: 11.5px; line-height: 1.4; color: var(--muted); }
 .gv-winners {
-  margin: 4px 0 0;
-  font-size: 12.5px;
+  margin: 3px 0 0;
+  font-size: 11.5px;
   line-height: 1.4;
   color: var(--ink-2);
   word-break: break-word;
 }
-.gv-side { display: flex; align-items: center; gap: 8px; flex: none; }
+.gv-side { display: flex; align-items: center; gap: 6px; flex: none; }
 .gv-entered, .gv-won {
   margin: 0;
-  font-size: 13px;
+  font-size: 11.5px;
   font-weight: 700;
   line-height: 1.4;
   color: var(--ok);
@@ -104,27 +104,27 @@
 .gv-won { color: var(--accent); }
 .gv-note {
   margin: 0;
-  font-size: 12.5px;
+  font-size: 11.5px;
   line-height: 1.4;
   color: var(--muted);
-  max-width: 210px;
+  max-width: 190px;
   text-align: right;
 }
-.giveaway-msg { margin: 0; font-size: 13px; line-height: 1.4; }
+.giveaway-msg { margin: 0; font-size: 11.5px; line-height: 1.4; }
 .giveaway-msg:empty { display: none; }
 .giveaway-msg.error {
   color: var(--danger);
   background: rgba(255, 143, 163, 0.08);
   border: 1px solid rgba(255, 143, 163, 0.34);
   border-radius: var(--r-sm);
-  padding: 8px 10px;
+  padding: 6px 9px;
 }
 .giveaway-msg.ok { color: var(--ok); }
 .giveaway-msg.info { color: var(--muted); }
 
 @media (max-width: 520px) {
-  .giveaway { padding: 12px 13px; }
-  .gv-card { padding: 11px 12px; }
+  .giveaway { padding: 10px 11px; }
+  .gv-card { padding: 9px 10px; }
   .gv-side { width: 100%; }
   .gv-side .btn { width: 100%; }
   .gv-note { max-width: none; text-align: left; }
