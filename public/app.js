@@ -373,18 +373,6 @@ function drawWave(wave) {
     g.addColorStop(0, "rgba(60, 91, 138, 0.9)");
     g.addColorStop(0.48, "rgba(77, 50, 79, 0.96)");
     g.addColorStop(1, "rgba(36, 24, 42, 0.99)");
-  } else if (style === "tifo") {
-    g.addColorStop(0, "rgba(120, 45, 70, 0.9)");
-    g.addColorStop(0.42, "rgba(61, 31, 59, 0.96)");
-    g.addColorStop(1, "rgba(23, 16, 37, 0.99)");
-  } else if (style === "broadcast") {
-    g.addColorStop(0, "rgba(35, 57, 68, 0.92)");
-    g.addColorStop(0.36, "rgba(19, 38, 48, 0.97)");
-    g.addColorStop(1, "rgba(9, 18, 28, 0.99)");
-  } else if (style === "terrace") {
-    g.addColorStop(0, "rgba(105, 99, 69, 0.88)");
-    g.addColorStop(0.36, "rgba(50, 51, 47, 0.96)");
-    g.addColorStop(1, "rgba(22, 25, 27, 0.99)");
   } else {
     g.addColorStop(0, "rgba(112, 94, 196, 0.78)");
     g.addColorStop(0.3, "rgba(70, 54, 148, 0.92)");
@@ -432,72 +420,6 @@ function drawWave(wave) {
     ctx.lineTo(W * 0.76, H);
     ctx.closePath();
     ctx.fill();
-  }
-  if (style === "tifo") {
-    ctx.fillStyle = colorWithAlpha(c.homeColor, c.panelOpacity * 0.56);
-    ctx.beginPath();
-    ctx.moveTo(0, topLeft);
-    ctx.lineTo(W * 0.43, topLeft);
-    ctx.lineTo(W * 0.28, H);
-    ctx.lineTo(0, H);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = colorWithAlpha(c.awayColor, c.panelOpacity * 0.56);
-    ctx.beginPath();
-    ctx.moveTo(W * 0.57, topRight);
-    ctx.lineTo(W, topRight);
-    ctx.lineTo(W, H);
-    ctx.lineTo(W * 0.72, H);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = colorWithAlpha(c.textColor, 0.08);
-    for (let x = -H; x < W; x += 116) {
-      ctx.beginPath();
-      ctx.moveTo(x, topLeft);
-      ctx.lineTo(x + 54, topLeft);
-      ctx.lineTo(x + H - topLeft + 54, H);
-      ctx.lineTo(x + H - topLeft, H);
-      ctx.closePath();
-      ctx.fill();
-    }
-  } else if (style === "broadcast") {
-    ctx.strokeStyle = colorWithAlpha(c.textColor, 0.18);
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(W * 0.08, topLeft + 38);
-    ctx.lineTo(W * 0.92, topRight + 38);
-    ctx.moveTo(W * 0.08, H - 38);
-    ctx.lineTo(W * 0.92, H - 38);
-    ctx.stroke();
-    ctx.fillStyle = colorWithAlpha(c.accentColor, c.panelOpacity * 0.86);
-    ctx.fillRect(W * 0.08, topLeft + 50, 9, H - topLeft - 88);
-    ctx.fillRect(W * 0.92 - 9, topRight + 50, 9, H - topRight - 88);
-    ctx.setLineDash([6, 12]);
-    ctx.strokeStyle = colorWithAlpha(c.textColor, 0.12);
-    ctx.beginPath();
-    ctx.moveTo(W / 2, topRight + 60);
-    ctx.lineTo(W / 2, H - 50);
-    ctx.stroke();
-    ctx.setLineDash([]);
-  } else if (style === "terrace") {
-    ctx.fillStyle = colorWithAlpha(c.accentColor, c.panelOpacity * 0.22);
-    for (let x = W * 0.07; x < W * 0.94; x += 30) {
-      for (let y = topLeft + 54; y < H - 48; y += 30) {
-        ctx.beginPath();
-        ctx.arc(x, y, 2.5, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-    ctx.strokeStyle = colorWithAlpha(c.textColor, 0.14);
-    ctx.lineWidth = 3;
-    for (let x = -H; x < W; x += 180) {
-      ctx.beginPath();
-      ctx.moveTo(x, topLeft);
-      ctx.lineTo(x + H - topLeft, H);
-      ctx.stroke();
-    }
-    ctx.fillStyle = colorWithAlpha(c.accentColor, c.panelOpacity * 0.72);
-    ctx.fillRect(W * 0.08, topLeft + 28, W * 0.84, 5);
   }
   if (c.accentColor !== DEFAULT_CUSTOMIZATION.accentColor) {
     ctx.fillStyle = colorWithAlpha(c.accentColor, 0.18);

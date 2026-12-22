@@ -1,4 +1,4 @@
-/* Card designs: geometry and appearance variants for match cards. */
+/* Match designs: geometry and appearance variants for score graphics. */
 import { getCustomization, fontFamilyFor } from "./customization.js";
 
 export const FORMATS = [
@@ -8,9 +8,6 @@ export const FORMATS = [
   { id: "pitchside", name: "Pitchside", hint: "Pitchside: a field-inspired green finish", premium: true },
   { id: "spotlight", name: "Spotlight", hint: "Spotlight: a warm glow behind the final score", premium: true },
   { id: "derby", name: "Derby", hint: "Derby: a dramatic two-colour rivalry wave", premium: true },
-  { id: "tifo", name: "Tifo", hint: "Tifo: bold supporter colours sweep across the score", premium: true },
-  { id: "broadcast", name: "Broadcast", hint: "Broadcast: a crisp, high-contrast match graphic", premium: true },
-  { id: "terrace", name: "Terrace", hint: "Terrace: a printed fan-zine look with angled stripes", premium: true },
 ];
 const FORMAT_IDS = new Set(FORMATS.map((f) => f.id));
 
@@ -529,7 +526,7 @@ export function computeCardLayout({ ctx, state, W, H, label }) {
   FONT = fontFamilyFor(getCustomization(state).font);
   const data = cardData(state, label);
   const format = activeFormat(state);
-  if (["fulltime", "pitchside", "spotlight", "derby", "tifo", "broadcast", "terrace"].includes(format)) {
+  if (["fulltime", "pitchside", "spotlight", "derby"].includes(format)) {
     return layoutFullTime(ctx, data, W, H, format);
   }
   return layoutClassic(ctx, data, W, H, format);
