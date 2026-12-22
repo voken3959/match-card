@@ -19,7 +19,7 @@ export function initCardEditor({ state, render, getLayoutItems, W, H }) {
     textColor: document.getElementById("editorTextColor"),
     homeColor: document.getElementById("editorHomeColor"),
     awayColor: document.getElementById("editorAwayColor"),
-    pitchsideColors: document.getElementById("editorPitchsideColors"),
+    teamColors: document.getElementById("editorTeamColors"),
     preview: document.getElementById("editorPreview"),
     font: document.getElementById("editorFont"),
     panelOpacity: document.getElementById("editorPanelOpacity"),
@@ -69,7 +69,7 @@ export function initCardEditor({ state, render, getLayoutItems, W, H }) {
       return;
     }
     openButton.hidden = false;
-    openButton.textContent = state.premium ? (expanded ? "Close editor" : "Customize card") : "Customize with Premium";
+    openButton.textContent = state.premium ? (expanded ? "Close editor" : "Customize design") : "Customize with Premium";
     openButton.setAttribute("aria-expanded", String(expanded && state.premium === true));
     root.hidden = !expanded || state.premium !== true;
     if (root.hidden) return;
@@ -80,9 +80,10 @@ export function initCardEditor({ state, render, getLayoutItems, W, H }) {
     controls.panelColor.value = c.panelColor;
     controls.accentColor.value = c.accentColor;
     controls.textColor.value = c.textColor;
-    controls.homeColor.value = c.homeColor;
-    controls.awayColor.value = c.awayColor;
-    controls.pitchsideColors.hidden = state.format !== "pitchside";
+    const splitFormat = state.format === "split";
+    controls.homeColor.value = splitFormat ? c.splitHomeColor : c.homeColor;
+    controls.awayColor.value = splitFormat ? c.splitAwayColor : c.awayColor;
+    controls.teamColors.hidden = state.format !== "pitchside" && !splitFormat;
     controls.font.value = c.font;
     controls.panelOpacity.value = String(Math.round(c.panelOpacity * 100));
     controls.overlay.value = String(Math.round(c.overlay * 100));
@@ -135,8 +136,16 @@ export function initCardEditor({ state, render, getLayoutItems, W, H }) {
     });
   }
 
-  for (const key of ["backgroundColor", "panelColor", "accentColor", "textColor", "homeColor", "awayColor"]) {
+  for (const key of ["backgroundColor", "panelColor", "accentColor", "textColor"]) {
     controls[key].addEventListener("input", () => setCustomization(key, controls[key].value));
+  }
+  for (const key of ["homeColor", "awayColor"]) {
+    controls[key].addEventListener("input", () => {
+      const customizationKey = state.format === "split"
+        ? `split${key === "homeColor" ? "Home" : "Away"}Color`
+        : key;
+      setCustomization(customizationKey, controls[key].value);
+    });
   }
   controls.panelOpacity.addEventListener("input", () => {
     setCustomization("panelOpacity", Number(controls.panelOpacity.value) / 100);

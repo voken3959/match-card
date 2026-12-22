@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#130e1b">
-  <meta name="description" content="Make a matchday score card from a SofaScore, FotMob or LiveScore link. Recommended with 4K images.">
+  <meta name="description" content="Create a matchday score design from a SofaScore, FotMob or LiveScore link. Recommended with 4K images.">
   <title>FSRM — Football Score Result Maker</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/fonts/ptsans-400.woff2" as="font" type="font/woff2" crossorigin>
@@ -35,7 +35,7 @@
           <button type="button" id="signOutBtn" class="btn ghost small" hidden>Sign out</button>
         </div>
       </div>
-      <p class="tagline">Make a matchday score card from a SofaScore, FotMob or LiveScore link. Recommended with 4K images.</p>
+      <p class="tagline">Create a matchday score design from a SofaScore, FotMob or LiveScore link. Recommended with 4K images.</p>
     </header>
 
     <section class="setup sheet" aria-labelledby="matchHead">
@@ -47,7 +47,7 @@
         <ol id="howTo" class="howto">
           <li>Open the match page on SofaScore, FotMob or LiveScore.</li>
           <li>Copy the link from the address bar of your browser.</li>
-          <li>Paste the link here and press Make card.</li>
+          <li>Paste the link here and press Create design.</li>
         </ol>
         <p class="howto-note">You can also type two team names with &quot;vs&quot; between them.</p>
       </div>
@@ -58,7 +58,7 @@
           <button type="button" id="clearQuery" class="query-clear" aria-label="Clear match input" title="Clear" hidden>
             <svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg>
           </button>
-          <button type="submit" id="go" class="btn primary">Make card</button>
+          <button type="submit" id="go" class="btn primary">Create design</button>
         </form>
         <div id="status" class="status" role="status" aria-live="polite"></div>
 
@@ -96,12 +96,12 @@
       <p id="giveawayMsg" class="giveaway-msg" role="status" aria-live="polite"></p>
     </section>
 
-    <section class="stage" aria-label="Card preview">
+    <section class="stage" aria-label="Design preview">
       <div class="stage-sticky">
       <div class="stage-inner">
         <div id="formatBar" class="format-bar" hidden>
           <span class="format-label">Design</span>
-          <div id="formatOpts" class="format-opts" role="group" aria-label="Card design"></div>
+          <div id="formatOpts" class="format-opts" role="group" aria-label="Choose a design"></div>
           <span id="formatPremium" class="format-premium" hidden>Full Time with Premium</span>
         </div>
         <div class="editor-launch">
@@ -111,16 +111,16 @@
           <div class="editor-heading">
             <div>
               <p class="editor-kicker">Premium studio</p>
-              <h2 id="editorTitle">Card editor</h2>
+              <h2 id="editorTitle">Design editor</h2>
               <p class="editor-description">Build a look that feels like your club. Your changes preview instantly.</p>
             </div>
-            <button type="button" id="editorClose" class="editor-close" aria-label="Close card editor">
+            <button type="button" id="editorClose" class="editor-close" aria-label="Close design editor">
               <svg class="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg>
             </button>
           </div>
           <div class="editor-workspace">
           <div class="editor-controls">
-          <div class="editor-tabs" role="tablist" aria-label="Card editor sections">
+          <div class="editor-tabs" role="tablist" aria-label="Design editor sections">
             <button type="button" class="editor-tab" id="editorTabStyle" role="tab" data-editor-tab="style" aria-controls="editorPanelStyle" aria-selected="true">Style</button>
             <button type="button" class="editor-tab" id="editorTabType" role="tab" data-editor-tab="type" aria-controls="editorPanelType" aria-selected="false" tabindex="-1">Type</button>
             <button type="button" class="editor-tab" id="editorTabContent" role="tab" data-editor-tab="content" aria-controls="editorPanelContent" aria-selected="false" tabindex="-1">Content</button>
@@ -142,7 +142,7 @@
               </div>
               <div class="editor-color-grid">
                 <label class="editor-field editor-color-field" for="editorBackgroundColor">
-                  <span class="editor-field-title">Background</span><span class="editor-field-hint">Base card colour</span>
+                  <span class="editor-field-title">Background</span><span class="editor-field-hint">Base design colour</span>
                   <input id="editorBackgroundColor" type="color" value="#0d1a14">
                 </label>
                 <label class="editor-field editor-color-field" for="editorPanelColor">
@@ -154,17 +154,17 @@
                   <input id="editorAccentColor" type="color" value="#f4ae3f">
                 </label>
                 <label class="editor-field editor-color-field" for="editorTextColor">
-                  <span class="editor-field-title">Text</span><span class="editor-field-hint">Typography on the card</span>
+                  <span class="editor-field-title">Text</span><span class="editor-field-hint">Typography on the design</span>
                   <input id="editorTextColor" type="color" value="#ffffff">
                 </label>
               </div>
-              <div id="editorPitchsideColors" class="editor-color-grid editor-pitchside-colors" hidden>
+              <div id="editorTeamColors" class="editor-color-grid editor-team-colors" hidden>
                 <label class="editor-field editor-color-field" for="editorHomeColor">
-                  <span class="editor-field-title">Pitchside · Home</span><span class="editor-field-hint">Home team side</span>
+                  <span class="editor-field-title">Home side colour</span><span class="editor-field-hint">Home team area</span>
                   <input id="editorHomeColor" type="color" value="#3d855c">
                 </label>
                 <label class="editor-field editor-color-field" for="editorAwayColor">
-                  <span class="editor-field-title">Pitchside · Away</span><span class="editor-field-hint">Away team side</span>
+                  <span class="editor-field-title">Away side colour</span><span class="editor-field-hint">Away team area</span>
                   <input id="editorAwayColor" type="color" value="#1c5b3d">
                 </label>
               </div>
@@ -174,7 +174,7 @@
                   <output id="editorPanelOpacityValue" for="editorPanelOpacity">44%</output>
                 </div>
                 <input id="editorPanelOpacity" type="range" min="15" max="85" step="1" value="44" aria-describedby="editorPanelOpacityHelp">
-                <p id="editorPanelOpacityHelp" class="editor-field-hint">Adjust how solid the score panels feel.</p>
+                <p id="editorPanelOpacityHelp" class="editor-field-hint">Adjust the shade strength of the score panel and team sides.</p>
               </div>
               <div class="editor-range-field">
                 <div class="editor-range-heading">
@@ -198,7 +198,7 @@
               </div>
               <label class="editor-field" for="editorFont">
                 <span class="editor-field-title">Typeface</span>
-                <span class="editor-field-hint">Used throughout your score card</span>
+                <span class="editor-field-hint">Used throughout your score design</span>
                 <select id="editorFont" class="editor-select">
                   <option value="pt-sans">PT Sans · Classic</option>
                   <option value="space-grotesk">Space Grotesk · Modern</option>
@@ -218,7 +218,7 @@
                 </div>
               </div>
               <label class="editor-toggle" for="editorShowLeagueLogo">
-                <span class="editor-toggle-copy"><span class="editor-field-title">League logo</span><span class="editor-field-hint">Show competition branding on the card</span></span>
+                <span class="editor-toggle-copy"><span class="editor-field-title">League logo</span><span class="editor-field-hint">Show competition branding on the design</span></span>
                 <input id="editorShowLeagueLogo" type="checkbox" checked>
                 <span class="editor-switch" aria-hidden="true"></span>
               </label>
@@ -234,13 +234,13 @@
             <section id="editorPanelLayout" class="editor-panel" role="tabpanel" data-editor-panel="layout" aria-labelledby="editorTabLayout" tabindex="0" hidden>
               <div class="editor-panel-heading">
                 <div>
-                  <h3>Compose your card</h3>
-                  <p>Move and resize card elements directly in the preview.</p>
+                  <h3>Compose your design</h3>
+                  <p>Move and resize design elements directly in the preview.</p>
                 </div>
               </div>
               <div class="editor-layout-card">
                 <span class="editor-layout-icon" aria-hidden="true">↗</span>
-                <div><strong>Freeform layout</strong><p>Drag elements into place on your card preview.</p></div>
+                <div><strong>Freeform layout</strong><p>Drag elements into place on your design preview.</p></div>
               </div>
               <div class="editor-layout-actions">
                 <button type="button" id="editorLayoutButton" class="btn primary">Edit layout</button>
@@ -249,9 +249,9 @@
             </section>
           </div>
           </div>
-          <aside class="editor-preview" aria-label="Live card preview">
+          <aside class="editor-preview" aria-label="Live design preview">
             <p class="editor-preview-title">Live preview</p>
-            <canvas id="editorPreview" width="432" height="540" role="img" aria-label="Live card preview while customizing"></canvas>
+            <canvas id="editorPreview" width="432" height="540" role="img" aria-label="Live design preview while customizing"></canvas>
           </aside>
           </div>
         </section>
@@ -266,7 +266,7 @@
           <div id="layoutSnap" class="layout-snap" hidden>
             <button type="button" id="layoutSnapBtn" class="btn ghost small snap-toggle" aria-pressed="false">Snap: Off</button>
             <label class="snap-step" for="layoutSnapStep">Snap every
-              <input type="number" id="layoutSnapStep" class="snap-input" min="4" max="200" step="1" value="20" inputmode="numeric" autocomplete="off" aria-label="Snap step in card pixels"> px on card
+              <input type="number" id="layoutSnapStep" class="snap-input" min="4" max="200" step="1" value="20" inputmode="numeric" autocomplete="off" aria-label="Snap step in design pixels"> px on design
             </label>
           </div>
         </div>
@@ -275,7 +275,7 @@
           <button type="button" id="stageLimitBtn" class="btn ghost small">Go Premium</button>
         </div>
         <div class="canvas-wrap">
-          <canvas id="card" width="1080" height="1350" draggable="false" role="img" aria-label="Score card preview"></canvas>
+          <canvas id="card" width="1080" height="1350" draggable="false" role="img" aria-label="Score design preview"></canvas>
           <button type="button" id="photoPlaceholder" class="photo-placeholder">
             <svg class="ico" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="1.6"/><path d="m21 15-4.5-4.5L6 20"/></svg>
             <span class="photo-placeholder-title">Add photo</span>
@@ -305,7 +305,7 @@
           </button>
           <button type="button" id="removePhoto" class="btn ghost small" hidden>Remove photo</button>
         </div>
-        <p class="hint photo-note">Choose a photo for the background of your card. Recommended with 4K images. It is never uploaded to us.</p>
+        <p class="hint photo-note">Choose a photo for the background of your design. Recommended with 4K images. It is never uploaded to us.</p>
         <div id="photoCtl" class="photo-ctl" hidden>
           <label class="zoom-row" for="zoom">Zoom
             <input id="zoom" type="range" min="100" max="260" value="100" step="2">
@@ -319,7 +319,7 @@
       <section id="saveSection" class="save sheet" aria-labelledby="saveHead">
         <div class="sec-head">
           <span class="sec-num" aria-hidden="true">03</span>
-          <h2 id="saveHead">Save your card</h2>
+          <h2 id="saveHead">Save your design</h2>
         </div>
         <button type="button" id="download" class="btn primary big" aria-describedby="freeLimit" disabled>Download PNG</button>
         <div class="save-foot">
@@ -396,7 +396,7 @@
           <svg class="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg>
         </button>
       </div>
-      <p class="premium-lead">Do more with every card.</p>
+      <p class="premium-lead">Do more with every design.</p>
       <p id="premiumTrial" class="premium-trial" hidden></p>
       <ul class="premium-list">
         <li>
@@ -406,13 +406,13 @@
         </li>
         <li>
           <svg class="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"/></svg>
-          <strong>Full Time card design</strong>
+          <strong>Full Time design</strong>
           <span>A bold layout with a big score over a purple wave.</span>
         </li>
         <li>
           <svg class="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"/></svg>
           <strong>Move anything, anywhere</strong>
-          <span>Drag the score, badges and text to any place on the card.</span>
+          <span>Drag the score, badges and text anywhere on the design.</span>
         </li>
         <li>
           <svg class="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"/></svg>
@@ -421,7 +421,7 @@
         </li>
         <li>
           <svg class="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"/></svg>
-          <strong>All card options</strong>
+          <strong>All design options</strong>
           <span>All photo, goal scorer and crest colour options are included.</span>
         </li>
       </ul>
