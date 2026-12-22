@@ -1,5 +1,6 @@
 import { DEFAULT_CUSTOMIZATION, EDITOR_PRESETS, FONT_FAMILIES, normalizeCustomization } from "./customization.js";
 import { openPremium } from "./auth-ui.js";
+import { renderTo } from "./app.js";
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
@@ -16,6 +17,10 @@ export function initCardEditor({ state, render, getLayoutItems, W, H }) {
     panelColor: document.getElementById("editorPanelColor"),
     accentColor: document.getElementById("editorAccentColor"),
     textColor: document.getElementById("editorTextColor"),
+    homeColor: document.getElementById("editorHomeColor"),
+    awayColor: document.getElementById("editorAwayColor"),
+    pitchsideColors: document.getElementById("editorPitchsideColors"),
+    preview: document.getElementById("editorPreview"),
     font: document.getElementById("editorFont"),
     panelOpacity: document.getElementById("editorPanelOpacity"),
     overlay: document.getElementById("editorOverlay"),
@@ -69,11 +74,15 @@ export function initCardEditor({ state, render, getLayoutItems, W, H }) {
     root.hidden = !expanded || state.premium !== true;
     if (root.hidden) return;
 
+    renderTo(controls.preview);
     const c = customization();
     controls.backgroundColor.value = c.backgroundColor;
     controls.panelColor.value = c.panelColor;
     controls.accentColor.value = c.accentColor;
     controls.textColor.value = c.textColor;
+    controls.homeColor.value = c.homeColor;
+    controls.awayColor.value = c.awayColor;
+    controls.pitchsideColors.hidden = state.format !== "pitchside";
     controls.font.value = c.font;
     controls.panelOpacity.value = String(Math.round(c.panelOpacity * 100));
     controls.overlay.value = String(Math.round(c.overlay * 100));
@@ -126,7 +135,7 @@ export function initCardEditor({ state, render, getLayoutItems, W, H }) {
     });
   }
 
-  for (const key of ["backgroundColor", "panelColor", "accentColor", "textColor"]) {
+  for (const key of ["backgroundColor", "panelColor", "accentColor", "textColor", "homeColor", "awayColor"]) {
     controls[key].addEventListener("input", () => setCustomization(key, controls[key].value));
   }
   controls.panelOpacity.addEventListener("input", () => {
