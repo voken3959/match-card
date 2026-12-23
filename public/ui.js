@@ -32,7 +32,7 @@ function appendUnsupportedTeams(parent, teams, missing) {
   const note = document.createElement("p");
   note.className = "unsupported-note";
   note.textContent =
-    "Our match data cannot find these teams. This list grows when people try a team or league that is not covered yet.";
+    "Our football data has no matches for these teams yet. This list grows when people try a team or league that is not covered yet.";
   const list = document.createElement("ul");
   list.className = "unsupported-list";
   list.setAttribute("aria-label", "Teams not supported yet");

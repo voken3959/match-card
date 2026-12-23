@@ -24,11 +24,26 @@ export function cleanTeamName(value) {
   return raw;
 }
 
+// Latin letters that NFD does not split into a base letter plus a mark.
+// Without this fold, names like "Bandırmaspor" lose the "ı" and do not match
+// "Bandirmaspor" from a link.
+const SPECIAL_LETTERS = {
+  "ı": "i", "ł": "l", "đ": "d", "ð": "d", "ø": "o", "œ": "oe", "æ": "ae",
+  "ß": "ss", "þ": "th", "ħ": "h", "ŧ": "t", "ĸ": "k", "ŋ": "n",
+};
+const SPECIAL_LETTER_RX = /[ıłđðøœæßþħŧĸŋ]/g;
+
+export function foldSpecialLetters(value) {
+  return String(value ?? "").replace(SPECIAL_LETTER_RX, (ch) => SPECIAL_LETTERS[ch] || ch);
+}
+
 export function teamNameKey(name) {
-  return cleanTeamName(name)
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase();
+  return foldSpecialLetters(
+    cleanTeamName(name)
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+  );
 }
 
 function memoryDoc() {

@@ -2,7 +2,7 @@ import express from "express";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { mountAuth } from "./auth.js";
-import { cleanTeamName, listUnsupportedTeams, rememberUnsupportedTeams, teamNameKey } from "./unsupported-store.js";
+import { cleanTeamName, foldSpecialLetters, listUnsupportedTeams, rememberUnsupportedTeams, teamNameKey } from "./unsupported-store.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3001;
@@ -99,10 +99,13 @@ const STOP = new Set([
 const ALIAS = { man: "manchester", utd: "united", st: "saint" };
 
 function normTokens(str) {
-  return String(str || "")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
+  const folded = foldSpecialLetters(
+    String(str || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+  );
+  return folded
     .replace(/&/g, " and ")
     .replace(/[^a-z0-9]+/g, " ")
     .trim()
@@ -546,6 +549,54 @@ async function fixturesBetween(homeCands, awayCands) {
   return recent.concat(scheduled);
 }
 
+// True when ESPN lists at least one fixture for the team in the current or
+// previous season. Some teams (for example a club.friendly search entry) have
+// no fixtures at all, so our data cannot build a card for their matches.
+async function teamHasCoverage(teamId) {
+  for (const year of seasonYears()) {
+    try {
+      if ((await getSchedule(teamId, year)).length) return true;
+    } catch {
+      // The data service did not answer. Do not call the team unsupported.
+      return true;
+    }
+  }
+  return false;
+}
+
+async function sideHasCoverage(candidates) {
+  const list = (candidates || []).slice(0, 4);
+  if (!list.length) return false;
+  const checks = await Promise.all(list.map((c) => teamHasCoverage(c.id)));
+  return checks.some(Boolean);
+}
+
+// Explain why a split failed. A side can be absent from the team search or
+// found without any fixtures in our data.
+function missError(m) {
+  const home = displayTeamName(m.home);
+  const away = displayTeamName(m.away);
+  const absent = [];
+  const noData = [];
+  if (!m.homeOk) (m.homeNoData ? noData : absent).push(home);
+  if (!m.awayOk) (m.awayNoData ? noData : absent).push(away);
+
+  if (!noData.length) {
+    if (!m.homeOk && !m.awayOk) {
+      return `Could not find ${home} or ${away}. This match may be in a league our football data does not cover yet.`;
+    }
+    const miss = !m.homeOk ? home : away;
+    const found = !m.homeOk ? away : home;
+    return `Could not find ${miss}. We found ${found}, but this match may be in a league our football data does not cover yet.`;
+  }
+  if (!absent.length) {
+    return noData.length === 2
+      ? `Found ${home} and ${away}, but our football data has no matches for either team yet. This match may be in a cup or league we do not cover yet.`
+      : `Found ${home} and ${away}, but our football data has no matches for ${noData[0]} yet. This match may be in a cup or league we do not cover yet.`;
+  }
+  return `Could not find ${absent[0]}. Our football data also has no matches for ${noData[0]} yet.`;
+}
+
 /* ------------------------------------------------------------------ */
 /* Input parsing: links and plain text                                 */
 /* ------------------------------------------------------------------ */
@@ -847,16 +898,30 @@ async function resolveQuery(raw) {
       }
     }
 
-    const homeOk = rawHomeOk && sideIsCredible(sp.home, homeCands);
-    const awayOk = rawAwayOk && sideIsCredible(sp.away, awayCands);
-    if (homeOk && awayOk) {
-      if (!anyTeams) anyTeams = sp;
-      continue;
+    let homeOk = rawHomeOk && sideIsCredible(sp.home, homeCands);
+    let awayOk = rawAwayOk && sideIsCredible(sp.away, awayCands);
+    let homeNoData = false;
+    let awayNoData = false;
+    if (homeOk || awayOk) {
+      // A name can match a team that has no fixtures in our data. Check each
+      // matched side before we report it as found.
+      const [homeCovered, awayCovered] = await Promise.all([
+        homeOk ? sideHasCoverage(homeCands) : false,
+        awayOk ? sideHasCoverage(awayCands) : false,
+      ]);
+      homeNoData = homeOk && !homeCovered;
+      awayNoData = awayOk && !awayCovered;
+      homeOk = homeOk && homeCovered;
+      awayOk = awayOk && awayCovered;
+      if (homeOk && awayOk) {
+        if (!anyTeams) anyTeams = sp;
+        continue;
+      }
     }
 
     const score = splitScore(sp, homeOk, awayOk);
     if (!bestMiss || score > bestMiss.score) {
-      bestMiss = { home: sp.home, away: sp.away, homeOk, awayOk, score };
+      bestMiss = { home: sp.home, away: sp.away, homeOk, awayOk, homeNoData, awayNoData, score };
     }
   }
 
@@ -866,14 +931,12 @@ async function resolveQuery(raw) {
       body: {
         error: `Found ${displayTeamName(anyTeams.home)} and ${displayTeamName(
           anyTeams.away
-        )}, but no match between them in the current season.`,
+        )}, but no match between them in the leagues and cups our football data covers. This match may be in a cup or league we do not cover yet.`,
       },
     };
   }
 
   if (bestMiss) {
-    const home = displayTeamName(bestMiss.home);
-    const away = displayTeamName(bestMiss.away);
     const missing = [];
     if (!bestMiss.homeOk) {
       const name = prettyTeamName(bestMiss.home);
@@ -884,15 +947,7 @@ async function resolveQuery(raw) {
       if (name) missing.push(name);
     }
     const unsupported = missing.length ? await teamListSnapshot(missing) : [];
-    let error;
-    if (!bestMiss.homeOk && !bestMiss.awayOk) {
-      error = `Could not find ${home} or ${away}. This match may be in a league our football data does not cover yet.`;
-    } else if (!bestMiss.homeOk) {
-      error = `Could not find ${home}. We found ${away}, but this match may be in a league our football data does not cover yet.`;
-    } else {
-      error = `Could not find ${away}. We found ${home}, but this match may be in a league our football data does not cover yet.`;
-    }
-    const body = { error, missing };
+    const body = { error: missError(bestMiss), missing };
     if (unsupported.length) body.unsupported = unsupported;
     return { status: 404, body };
   }
