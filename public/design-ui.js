@@ -1,7 +1,8 @@
 /* Design gallery with live previews for every available template. */
 import { FORMATS, isPremiumFormat } from "./formats.js";
+import { getCustomization } from "./customization.js";
 import { openPremium } from "./auth-ui.js";
-import { renderFormatPreview } from "./app.js";
+import { renderFormatPreview, loadFont } from "./app.js";
 
 export function initDesignPicker({ state, render }) {
   const bar = document.getElementById("formatBar");
@@ -79,13 +80,23 @@ export function initDesignPicker({ state, render }) {
   }
 
   function drawPreviews() {
+    // Draw every preview straight away with the loaded fonts, then refresh
+    // each tile as soon as its own saved typeface arrives. One slow font never
+    // leaves the whole gallery blank.
     for (const card of grid.querySelectorAll(".design-gallery-card")) {
       const preview = card.querySelector("canvas");
-      if (preview) renderFormatPreview(card.dataset.design, preview);
+      if (!preview) continue;
+      const format = card.dataset.design;
+      renderFormatPreview(format, preview);
+      const chosen = getCustomization({ ...state, premium: true }, format);
+      loadFont(chosen.font).then(() => {
+        const current = getCustomization({ ...state, premium: true }, format);
+        if (preview.isConnected && current.font === chosen.font) renderFormatPreview(format, preview);
+      });
     }
   }
 
-  function pick(id) {
+  async function pick(id) {
     const info = FORMATS.find((format) => format.id === id);
     if (!info) return;
     if (state.premium !== true && isPremiumFormat(id)) {
@@ -97,6 +108,7 @@ export function initDesignPicker({ state, render }) {
       dialog.close();
       return;
     }
+    const chosen = getCustomization({ ...state, premium: true }, id);
     if (!state.designLayouts) state.designLayouts = {};
     if (!state.designCustomizations || typeof state.designCustomizations !== "object") {
       state.designCustomizations = {};
@@ -109,6 +121,10 @@ export function initDesignPicker({ state, render }) {
     state.layout = saved ? { ...saved } : {};
     dialog.close();
     render();
+    await loadFont(chosen.font);
+    if (state.format !== id) return;
+    const current = getCustomization({ ...state, premium: true }, id);
+    if (current.font === chosen.font) render();
   }
 
   browse.addEventListener("click", () => {

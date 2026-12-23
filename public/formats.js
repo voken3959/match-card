@@ -190,6 +190,13 @@ function fitText(ctx, str, start, maxW, min, clamp, font = FONT, weight = SCORE_
     size -= 4;
     set();
   }
+  // Wide display faces can still overflow at the normal floor. Keep shrinking
+  // a little instead of letting the text spill past its box.
+  const floor = Math.max(24, Math.round(min * 0.62));
+  while (size > floor && ctx.measureText(str).width > maxW) {
+    size -= 2;
+    set();
+  }
   if (clamp) size = Math.min(size, clamp);
   set();
   return { size, width: ctx.measureText(str).width };
@@ -425,8 +432,12 @@ function singleScore(ctx, str, cx, rowCy) {
   };
 }
 
-function labelBlock(text, cx, baseline) {
-  return { text, cx, baseline, tracking: 7, font: `700 22px ${FONT}` };
+function labelBlock(ctx, text, cx, baseline) {
+  const tracking = 7;
+  const fontAt = (size) => `700 ${size}px ${FONT}`;
+  let size = 22;
+  while (size > 11 && trackedWidth(ctx, text, tracking, fontAt(size)) > 840) size -= 1;
+  return { text, cx, baseline, tracking, font: fontAt(size) };
 }
 
 function makeScorers(ctx, data, { top, geo, maxH, itemCx, itemW }) {
@@ -465,7 +476,7 @@ function layoutClassic(ctx, data, W, H, format = "classic") {
   return {
     format,
     panel,
-    label: labelBlock(data.label, W / 2, panel.y + 40),
+    label: labelBlock(ctx, data.label, W / 2, panel.y + 40),
     league,
     score: singleScore(ctx, scoreStr, W / 2, rowCy),
     badge: { box: CREST_BOX, home: { cx: CREST_INSET, cy: rowCy }, away: { cx: W - CREST_INSET, cy: rowCy } },
@@ -513,6 +524,12 @@ function splitLabel(text) {
   return [words.slice(0, cut).join(" "), words.slice(cut).join(" ")];
 }
 
+function fitTrackedEllipsis(ctx, text, maxW, tracking, font) {
+  const chars = [...text];
+  while (chars.length > 1 && trackedWidth(ctx, chars.join("") + "…", tracking, font) > maxW) chars.pop();
+  return `${chars.join("").trimEnd() || chars[0]}…`;
+}
+
 function fitLines(ctx, lines, start, min, maxW, tracking) {
   let size = start;
   const measure = (s) => {
@@ -524,7 +541,21 @@ function fitLines(ctx, lines, start, min, maxW, tracking) {
     size -= 2;
     m = measure(size);
   }
-  return { size, width: m.width, font: m.font };
+  const floor = Math.max(12, Math.round(min * 0.6));
+  while (size > floor && m.width > maxW) {
+    size -= 2;
+    m = measure(size);
+  }
+  let out = lines;
+  if (m.width > maxW) {
+    out = lines.map((ln) =>
+      trackedWidth(ctx, ln, tracking, m.font) > maxW
+        ? fitTrackedEllipsis(ctx, ln, maxW, tracking, m.font)
+        : ln,
+    );
+    m = { font: m.font, width: Math.max(...out.map((ln) => trackedWidth(ctx, ln, tracking, m.font))) };
+  }
+  return { size, width: m.width, font: m.font, lines: out };
 }
 
 function fitPair(ctx, a, b, start, maxW, min, font = FONT, weight = SCORE_WEIGHT) {
@@ -534,6 +565,8 @@ function fitPair(ctx, a, b, start, maxW, min, font = FONT, weight = SCORE_WEIGHT
     return ctx.measureText(a).width <= maxW && ctx.measureText(b).width <= maxW;
   };
   while (size > min && !fits(size)) size -= 4;
+  const floor = Math.max(24, Math.round(min * 0.62));
+  while (size > floor && !fits(size)) size -= 2;
   ctx.font = `${weight} ${size}px ${font}`;
   return { size, a: ctx.measureText(a).width, b: ctx.measureText(b).width };
 }
@@ -541,8 +574,9 @@ function fitPair(ctx, a, b, start, maxW, min, font = FONT, weight = SCORE_WEIGHT
 function layoutFullTime(ctx, data, W, H, format = "fulltime", c = DEFAULT_CUSTOMIZATION) {
   const geo = FRAME_GEO(W);
   // Status text, stacked in two lines between the score numbers.
-  const lines = splitLabel(data.label);
-  const lf = fitLines(ctx, lines, FULLTIME.labelStart, FULLTIME.labelMin, FULLTIME.labelMaxW, FULLTIME.labelTracking);
+  const splitLines = splitLabel(data.label);
+  const lf = fitLines(ctx, splitLines, FULLTIME.labelStart, FULLTIME.labelMin, FULLTIME.labelMaxW, FULLTIME.labelTracking);
+  const lines = lf.lines;
   const lineH = Math.round(lf.size * 1.45);
   const labelCy = data.hasScore ? FULLTIME.labelCy : FULLTIME.labelCyVs;
   const baseline = Math.round(labelCy + lf.size * 0.36 - ((lines.length - 1) * lineH) / 2);
@@ -625,6 +659,10 @@ function layoutFullTime(ctx, data, W, H, format = "fulltime", c = DEFAULT_CUSTOM
       size -= 1;
       m = measure(size);
     }
+    while (size > 11 && m.total > FULLTIME.rowMaxW) {
+      size -= 1;
+      m = measure(size);
+    }
     const start = (W - m.total) / 2;
     teams = {
       baseline: FULLTIME.rowBase,
@@ -687,6 +725,7 @@ function singleLineLabel(ctx, text, { cx, baseline, start, min, maxW, tracking, 
   let size = start;
   const measure = (s) => trackedWidth(ctx, text, tracking, `${weight} ${s}px ${font}`);
   while (size > min && measure(size) > maxW) size -= 2;
+  while (size > 8 && measure(size) > maxW) size -= 1;
   const fontStr = `${weight} ${size}px ${font}`;
   return {
     text,
@@ -876,7 +915,7 @@ function layoutGolazo(ctx, data, W, H, c) {
   const labelText = data.label.replace(/^FULL\s+TIME$/i, "FULL–TIME");
   let labelSize = 30;
   const measureLabel = (s) => trackedWidth(ctx, labelText, 1.6, `700 ${s}px ${font}`);
-  while (labelSize > 18 && measureLabel(labelSize) > 420) labelSize -= 1;
+  while (labelSize > 11 && measureLabel(labelSize) > 420) labelSize -= 1;
   const labelW = measureLabel(labelSize);
   const pillCy = 893;
   const pillH = 54;

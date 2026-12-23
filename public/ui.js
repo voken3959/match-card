@@ -1,4 +1,4 @@
-import { canvas, els, state, FONTS_READY, loadImageSafe, fmtDateTime, shortDate, crestAltDiffers,
+import { canvas, els, state, FONTS_READY, loadFont, loadImageSafe, fmtDateTime, shortDate, crestAltDiffers,
   W, H, getLayoutItems, setAfterRender, render, renderTo } from "./app.js";
 import { isFormatId } from "./formats.js";
 import { initAuth } from "./auth-ui.js";
@@ -568,6 +568,7 @@ async function restoreRecord(rec) {
       state.designCustomizations[state.format] = defaultsForFormat(state.format);
     }
     state.customization = state.designCustomizations[state.format];
+    await loadFont(state.customization.font);
     state.logos = { home: null, away: null };
     state.logosAlt = { home: null, away: null };
     state.leagueLogo = null;

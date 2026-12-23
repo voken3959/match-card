@@ -1,10 +1,10 @@
 import {
-  FORMAT_PRESETS, FORMAT_STYLE, FONT_FAMILIES,
+  FORMAT_PRESETS, FORMAT_STYLE, FONT_FAMILIES, FONT_OPTIONS,
   defaultsForFormat, normalizeCustomization,
 } from "./customization.js";
 import { hasSignatureFont, winnerCrestColor } from "./formats.js";
 import { openPremium } from "./auth-ui.js";
-import { renderTo } from "./app.js";
+import { renderTo, loadFont } from "./app.js";
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const SIGNATURE_KEYS = [
@@ -47,6 +47,29 @@ export function initCardEditor({ state, render, getLayoutItems, W, H }) {
   let toggleInputs = new Map();
   let rangeInputs = new Map();
 
+  function buildFontOptions() {
+    controls.font.replaceChildren();
+    const signature = document.createElement("option");
+    signature.value = "signature";
+    signature.textContent = "Design signature";
+    signature.hidden = true;
+    controls.font.append(signature);
+    const groups = new Map();
+    for (const font of FONT_OPTIONS) {
+      let group = groups.get(font.group);
+      if (!group) {
+        group = document.createElement("optgroup");
+        group.label = font.group;
+        groups.set(font.group, group);
+        controls.font.append(group);
+      }
+      const option = document.createElement("option");
+      option.value = font.key;
+      option.textContent = font.label;
+      group.append(option);
+    }
+  }
+
   function currentFormat() {
     return state.format || "classic";
   }
@@ -61,15 +84,18 @@ export function initCardEditor({ state, render, getLayoutItems, W, H }) {
     return c;
   }
 
-  function saveCustomization(value) {
-    const format = currentFormat();
+  function saveCustomizationFor(format, value) {
     if (!state.designCustomizations || typeof state.designCustomizations !== "object") {
       state.designCustomizations = {};
     }
     const c = normalizeCustomization(value, format);
     state.designCustomizations[format] = c;
-    state.customization = c;
+    if (currentFormat() === format) state.customization = c;
     return c;
+  }
+
+  function saveCustomization(value) {
+    return saveCustomizationFor(currentFormat(), value);
   }
 
   function setCustomization(key, value) {
@@ -281,9 +307,7 @@ export function initCardEditor({ state, render, getLayoutItems, W, H }) {
       sigOption.hidden = !signature;
       sigOption.disabled = !signature;
     }
-    controls.font.value = signature
-      ? (c.font === "space-grotesk" ? "space-grotesk" : "signature")
-      : (c.font === "space-grotesk" ? "space-grotesk" : "pt-sans");
+    controls.font.value = signature && c.font === "pt-sans" ? "signature" : c.font;
 
     for (const [key, { input, item }] of colorInputs) {
       input.value = autoColor(item, c);
@@ -348,8 +372,18 @@ export function initCardEditor({ state, render, getLayoutItems, W, H }) {
   });
   controls.font.addEventListener("change", async () => {
     const chosen = controls.font.value === "signature" ? "pt-sans" : controls.font.value;
-    setCustomization("font", chosen);
-    await document.fonts.load(`700 80px ${FONT_FAMILIES[chosen]}`);
+    if (!Object.hasOwn(FONT_FAMILIES, chosen)) return;
+    // Save against the design that was open when the font was picked. If the
+    // user switches design or resets the look while the font loads, that
+    // change must win.
+    const format = currentFormat();
+    const base = normalizeCustomization(state.designCustomizations?.[format], format);
+    saveCustomizationFor(format, { ...base, font: chosen });
+    render();
+    await loadFont(chosen);
+    if (currentFormat() !== format) return;
+    const saved = normalizeCustomization(state.designCustomizations?.[format], format);
+    if (saved.font !== chosen) return;
     render();
   });
   controls.scoreScale.addEventListener("input", () => {
@@ -374,6 +408,7 @@ export function initCardEditor({ state, render, getLayoutItems, W, H }) {
     render();
   });
 
+  buildFontOptions();
   setTab(activeTab);
   return sync;
 }

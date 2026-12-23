@@ -10,6 +10,7 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/fonts/ptsans-400.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/fonts/ptsans-700.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/fonts.css">
   <link rel="stylesheet" href="/styles.css">
   <link rel="stylesheet" href="/editor.css">
   <link rel="stylesheet" href="/dialogs.css">
@@ -158,11 +159,7 @@
               <label class="editor-field" for="editorFont">
                 <span class="editor-field-title">Typeface</span>
                 <span class="editor-field-hint">Used throughout your score design</span>
-                <select id="editorFont" class="editor-select">
-                  <option value="pt-sans">PT Sans · Classic</option>
-                  <option value="space-grotesk">Space Grotesk · Modern</option>
-                  <option value="signature" hidden>Design signature</option>
-                </select>
+                <select id="editorFont" class="editor-select" aria-label="Typeface"></select>
               </label>
               <label class="editor-field" for="editorLabel">
                 <span class="editor-field-title">Your match label</span>

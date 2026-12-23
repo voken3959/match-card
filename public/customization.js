@@ -337,10 +337,52 @@ export const FORMAT_PRESETS = Object.freeze({
   ],
 });
 
-export const FONT_FAMILIES = Object.freeze({
-  "pt-sans": '"PT Sans"',
-  "space-grotesk": '"Space Grotesk"',
-});
+export const FONT_OPTIONS = Object.freeze([
+  { key: "pt-sans", label: "PT Sans · Classic", family: "PT Sans", group: "Sans" },
+  { key: "space-grotesk", label: "Space Grotesk · Modern", family: "Space Grotesk", group: "Sans" },
+  { key: "inter", label: "Inter", family: "Inter", group: "Sans" },
+  { key: "manrope", label: "Manrope", family: "Manrope", group: "Sans" },
+  { key: "outfit", label: "Outfit", family: "Outfit", group: "Sans" },
+  { key: "plus-jakarta-sans", label: "Plus Jakarta Sans", family: "Plus Jakarta Sans", group: "Sans" },
+  { key: "urbanist", label: "Urbanist", family: "Urbanist", group: "Sans" },
+  { key: "dm-sans", label: "DM Sans", family: "DM Sans", group: "Sans" },
+  { key: "figtree", label: "Figtree", family: "Figtree", group: "Sans" },
+  { key: "red-hat-display", label: "Red Hat Display", family: "Red Hat Display", group: "Sans" },
+  { key: "rubik", label: "Rubik", family: "Rubik", group: "Sans" },
+  { key: "archivo", label: "Archivo", family: "Archivo", group: "Sans" },
+  { key: "anton", label: "Anton", family: "Anton", group: "Display" },
+  { key: "archivo-black", label: "Archivo Black", family: "Archivo Black", group: "Display" },
+  { key: "russo-one", label: "Russo One", family: "Russo One", group: "Display" },
+  { key: "bungee", label: "Bungee", family: "Bungee", group: "Display" },
+  { key: "graduate", label: "Graduate", family: "Graduate", group: "Display" },
+  { key: "permanent-marker", label: "Permanent Marker", family: "Permanent Marker", group: "Display" },
+  { key: "oswald", label: "Oswald", family: "Oswald", group: "Condensed & Sport" },
+  { key: "bebas-neue", label: "Bebas Neue", family: "Bebas Neue", group: "Condensed & Sport" },
+  { key: "teko", label: "Teko", family: "Teko", group: "Condensed & Sport" },
+  { key: "rajdhani", label: "Rajdhani", family: "Rajdhani", group: "Condensed & Sport" },
+  { key: "orbitron", label: "Orbitron", family: "Orbitron", group: "Condensed & Sport" },
+  { key: "exo-2", label: "Exo 2", family: "Exo 2", group: "Condensed & Sport" },
+  { key: "chakra-petch", label: "Chakra Petch", family: "Chakra Petch", group: "Condensed & Sport" },
+  { key: "playfair-display", label: "Playfair Display", family: "Playfair Display", group: "Serif" },
+  { key: "libre-baskerville", label: "Libre Baskerville", family: "Libre Baskerville", group: "Serif" },
+  { key: "fraunces", label: "Fraunces", family: "Fraunces", group: "Serif" },
+  { key: "dm-serif-display", label: "DM Serif Display", family: "DM Serif Display", group: "Serif" },
+  { key: "cinzel", label: "Cinzel", family: "Cinzel", group: "Serif" },
+  { key: "abril-fatface", label: "Abril Fatface", family: "Abril Fatface", group: "Serif" },
+  { key: "jetbrains-mono", label: "JetBrains Mono", family: "JetBrains Mono", group: "Mono" },
+]);
+
+// Graduate, Permanent Marker and Orbitron have no Latin Extended subset on
+// Google Fonts. Rare accented letters fall back to PT Sans instead of a
+// random system font.
+const LATIN_ONLY_FAMILIES = new Set(["Graduate", "Permanent Marker", "Orbitron"]);
+
+export const FONT_FAMILIES = Object.freeze(
+  Object.fromEntries(FONT_OPTIONS.map((font) => [
+    font.key,
+    LATIN_ONLY_FAMILIES.has(font.family) ? `"${font.family}", "PT Sans"` : `"${font.family}"`,
+  ])),
+);
 
 const HEX_COLOR = /^#[\da-f]{6}$/i;
 const HEX_KEYS = [

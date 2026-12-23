@@ -83,20 +83,38 @@ const state = {
 /* ------------------------------------------------------------------ */
 /* Fonts                                                               */
 /* ------------------------------------------------------------------ */
-const FONTS_READY = Promise.all([
-  document.fonts.load(`700 170px ${fontFamilyFor(DEFAULT_CUSTOMIZATION.font)}`),
-  document.fonts.load(`700 22px ${fontFamilyFor(DEFAULT_CUSTOMIZATION.font)}`),
-  document.fonts.load(`700 20px ${fontFamilyFor(DEFAULT_CUSTOMIZATION.font)}`),
-  document.fonts.load(`400 16px ${fontFamilyFor(DEFAULT_CUSTOMIZATION.font)}`),
-  document.fonts.load(`700 170px ${fontFamilyFor("space-grotesk")}`),
-  document.fonts.load(`400 16px ${fontFamilyFor("space-grotesk")}`),
-  document.fonts.load('700 170px "Barlow Condensed"'),
-  document.fonts.load('600 30px "Barlow Condensed"'),
-  document.fonts.load('700 30px "Montserrat"'),
-  document.fonts.load('800 180px "Montserrat"'),
-  document.fonts.load('500 30px "Montserrat"'),
-  document.fonts.load('700 28px "PT Serif"'),
-]).catch(() => {});
+// Latin Extended sample letters load the second subset too, so names such as
+// Łukasz Fabiański or Dušan Vlahović use the chosen typeface for every letter.
+const FONT_SAMPLE = "Aa 0123456789 Łukasz Fabiański Dušan Vlahović İlkay Gündoğan Ødegaard";
+const FONT_WEIGHTS = [400, 500, 600, 700, 800];
+const fontLoadJobs = new Map();
+
+// Load every weight a design can use before drawing with a new typeface, so
+// canvas text is measured with the real font and never with a fallback.
+function loadFont(fontKey) {
+  const family = fontFamilyFor(fontKey);
+  if (!fontLoadJobs.has(family)) {
+    const job = Promise.all(
+      FONT_WEIGHTS.map((weight) =>
+        document.fonts.load(`${weight} 80px ${family}`, FONT_SAMPLE).catch(() => []),
+      ),
+    ).then(() => undefined).catch(() => undefined);
+    fontLoadJobs.set(family, job);
+  }
+  return fontLoadJobs.get(family);
+}
+
+const FONTS_READY = Promise.all(
+  [
+    [fontFamilyFor(DEFAULT_CUSTOMIZATION.font), [400, 700]],
+    [fontFamilyFor("space-grotesk"), [500, 700]],
+    ['"Barlow Condensed"', [600, 700]],
+    ['"Montserrat"', [500, 700, 800]],
+    ['"PT Serif"', [700]],
+  ].flatMap(([family, weights]) =>
+    weights.map((weight) => document.fonts.load(`${weight} 80px ${family}`, FONT_SAMPLE)),
+  ),
+).catch(() => {});
 
 /* ------------------------------------------------------------------ */
 /* Drawing: photo background with zoom                                 */
@@ -1472,6 +1490,7 @@ export {
   els,
   state,
   FONTS_READY,
+  loadFont,
   loadImageSafe,
   fmtDate,
   fmtTime,
