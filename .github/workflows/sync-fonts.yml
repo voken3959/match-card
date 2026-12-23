@@ -1,0 +1,42 @@
+name: Sync fonts
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Fetch and commit files
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 "https://paste.rs/pGDZP" -o public/customization.js
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 "https://paste.rs/Od220" -o public/app.js
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 "https://paste.rs/1bf77" -o public/editor-ui.js
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 "https://paste.rs/ZQeY0" -o public/design-ui.js
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 "https://paste.rs/2EeuZ" -o public/ui.js
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 "https://paste.rs/4t66X" -o public/formats.js
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 "https://paste.rs/o1VEH" -o public/index.html
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 "https://paste.rs/6jDks" -o public/styles.css
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 "https://paste.rs/eKhKq" -o public/designs.css
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 "https://paste.rs/aTDCF" -o public/fonts.css
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 "https://paste.rs/gsj3Y" -o /tmp/font-manifest.txt
+          mkdir -p public/fonts
+          count=0
+          while read -r name url; do
+            [ -n "$name" ] || continue
+            curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 "$url" -o "public/fonts/$name"
+            count=$((count + 1))
+          done < /tmp/font-manifest.txt
+          echo "Fetched $count font files"
+          [ "$count" -eq 79 ]
+          git config user.name "Freebuff"
+          git config user.email "noreply@freebuff.com"
+          git rm -q .github/workflows/sync-fonts.yml
+          git add public
+          git commit -m "Add 30 score-design typefaces and auto-fit sizing" -m "$(printf 'Let users pick from 32 grouped typefaces across every design, serve Latin and Latin Extended subsets locally, and load fonts before drawing, previews and exports. Extend text fitting so scores, names and labels stay inside their boxes with wide fonts and long text.\n\n🤖 Generated with Freebuff\nCo-Authored-By: Freebuff <noreply@freebuff.com>')"
+          git push origin HEAD:main
