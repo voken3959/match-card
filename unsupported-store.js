@@ -7,7 +7,7 @@ import { blobAuth, env, putBlobJson, readBlobJson } from "./blob-store.js";
 
 const INDEX_PATH = "fsrm/unsupported-teams.json";
 export const MAX_UNSUPPORTED_TEAMS = 500;
-const DOC_VERSION = 2;
+const DOC_VERSION = 3;
 // Names that the old link splitter saved when it cut a two-team link in the
 // wrong place. They are not clubs; drop them once, when an older list loads.
 const LEGACY_SPLIT_NAMES = new Set([
@@ -17,6 +17,14 @@ const LEGACY_SPLIT_NAMES = new Set([
   "chto xotite delayte",
   "dos cavaleiros",
   "nunez leones de centro habana",
+]);
+// Names saved before the matcher ignored club codes like JK and years like 04
+// or 1899. Those clubs are found now, so older lists drop them once.
+const LEGACY_FOUND_NAMES = new Set([
+  "1899 hoffenheim",
+  "bayer 04 leverkusen",
+  "besiktas jk",
+  "jk bayer 04 leverkusen",
 ]);
 const MAX_NAME_LENGTH = 60;
 const MAX_NAME_WORDS = 10;
@@ -75,7 +83,8 @@ function cleanDoc(data) {
     const name = cleanTeamName(source.name);
     const key = teamNameKey(name);
     if (!name || !key || seen.has(key)) continue;
-    if (version < DOC_VERSION && LEGACY_SPLIT_NAMES.has(key)) continue;
+    if (version < 2 && LEGACY_SPLIT_NAMES.has(key)) continue;
+    if (version < 3 && LEGACY_FOUND_NAMES.has(key)) continue;
     seen.add(key);
     out.push({
       name,

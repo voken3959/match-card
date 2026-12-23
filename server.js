@@ -94,11 +94,14 @@ async function getJson(url, ttlMs = 10 * 60_000) {
 const STOP = new Set([
   "fc", "afc", "cf", "sc", "ac", "as", "ss", "ssc", "sk", "sv", "fk", "bk", "if",
   "club", "the", "football", "futebol", "cd", "ca", "ud", "sd", "rc", "rcd",
-  "mc", "pfc", "cs", "es", "us", "js",
+  "jk", "mc", "pfc", "cs", "es", "us", "js",
+  "tsg", "tsv", "vfb", "vfl", "spvgg",
   "de", "do", "da", "del", "la", "le", "el",
 ]);
 const ALIAS = { man: "manchester", utd: "united", st: "saint" };
 
+// Years and numbers in club names ("Bayer 04", "1899 Hoffenheim") are often
+// missing from the data's name, so they are not name words.
 function normTokens(str) {
   const folded = foldSpecialLetters(
     String(str || "")
@@ -113,7 +116,7 @@ function normTokens(str) {
     .split(" ")
     .filter(Boolean)
     .map((t) => ALIAS[t] || t)
-    .filter((t) => !STOP.has(t));
+    .filter((t) => !STOP.has(t) && !/^\d+$/.test(t));
 }
 
 function approxEq(a, b) {
@@ -703,11 +706,11 @@ function parseInput(raw) {
 const CLUB_WORDS = {
   fc: "FC", afc: "AFC", cf: "CF", sc: "SC", ac: "AC", as: "AS", ss: "SS", ssc: "SSC",
   sk: "SK", sv: "SV", fk: "FK", bk: "BK", if: "IF", cd: "CD", ca: "CA", ud: "UD",
-  sd: "SD", rc: "RC", rcd: "RCD", mc: "MC", pfc: "PFC", cs: "CS", es: "ES", us: "US",
-  js: "JS",
+  sd: "SD", rc: "RC", rcd: "RCD", jk: "JK", mc: "MC", pfc: "PFC", cs: "CS", es: "ES",
+  us: "US", js: "JS", tsg: "TSG", tsv: "TSV", vfb: "VfB", vfl: "VfL", spvgg: "SpVgg",
 };
 const LEADING_CLUB_WORDS = new Set([
-  "fc", "afc", "cf", "sc", "ac", "as", "ss", "ssc", "sk", "sv", "fk", "bk", "if",
+  "fc", "afc", "cf", "sc", "ac", "as", "ss", "ssc", "sk", "sv", "fk", "bk", "if", "jk",
   "cd", "ca", "ud", "sd", "rc", "rcd",
 ]);
 
@@ -862,7 +865,10 @@ function splitScore(sp, homeEvidence, awayEvidence) {
   }
   if (hw.length && HOME_END_JOINERS.has(hw[hw.length - 1])) score -= 1.5;
   if (aw.length && AWAY_START_JOINERS.has(aw[0])) score -= 3;
-  else if (aw.length && /^\d+$/.test(aw[0])) score -= 1;
+  // A number at the cut belongs to the name next to it: "Mainz" | "05 Bayern"
+  // is a bad cut, and "Fake Team 1899" | "Hoffenheim" leaves the year off its club.
+  else if (aw.length && /^\d+$/.test(aw[0]) && homeEvidence >= 2.6) score -= 1;
+  if (hw.length && /^\d+$/.test(hw[hw.length - 1]) && homeEvidence < 2.6) score -= 1;
   if (hw.length && aw.length) score -= Math.max(0, Math.abs(hw.length - aw.length) - 2) * 0.75;
   // A match only counts when the cut does not leave a connector hanging.
   if (homeEvidence && hw.length && !HOME_END_JOINERS.has(hw[hw.length - 1])) score += homeEvidence;
