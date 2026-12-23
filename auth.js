@@ -88,12 +88,12 @@ export function codeHtml(code, site = DEFAULT_SITE_URL) {
   const first = digits.slice(0, 4);
   const second = digits.slice(4);
   return `<!doctype html>
-<html lang="en">
+<html lang="en" style="background-color:#0a071b;background-image:linear-gradient(160deg,#1b1545 0%,#110c2c 48%,#080616 100%);">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="dark">
-  <meta name="supported-color-schemes" content="dark">
+  <meta name="color-scheme" content="light only">
+  <meta name="supported-color-schemes" content="light only">
   <title>Your FSRM sign-in code</title>
   <style>
     @media (min-width: 601px) {
@@ -115,20 +115,17 @@ export function codeHtml(code, site = DEFAULT_SITE_URL) {
     }
   </style>
 </head>
-<body style="margin:0;padding:0;background-color:#130e1b;color:#f6eedd;">
-  <div style="display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;font-size:1px;line-height:1px;color:#130e1b;mso-hide:all;">Your FSRM sign-in code is ${first} ${second}. It works for 10 minutes.&#847;&nbsp;&#847;&nbsp;&#847;&nbsp;&#847;&nbsp;&#847;&nbsp;&#847;&nbsp;&#847;&nbsp;</div>
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#130e1b" style="margin:0;padding:0;background-color:#130e1b;">
+<body class="body" style="margin:0;padding:0;background-color:#0a071b;background-image:linear-gradient(160deg,#1b1545 0%,#110c2c 48%,#080616 100%);color:#ffffff;">
+  <div style="display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;font-size:1px;line-height:1px;color:#0a071b;mso-hide:all;">Your FSRM sign-in code is ${first} ${second}. It works for 10 minutes.&#847;&nbsp;&#847;&nbsp;&#847;&nbsp;&#847;&nbsp;&#847;&nbsp;&#847;&nbsp;&#847;&nbsp;</div>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#0a071b" style="margin:0;padding:0;background-color:#0a071b;background-image:linear-gradient(160deg,#1b1545 0%,#110c2c 48%,#080616 100%);">
     <tr>
-      <td class="email-shell" align="center" style="padding:14px 10px 22px;">
+      <td class="email-shell" align="center" style="padding:14px 10px 22px;background-color:#0d0a21;background-image:linear-gradient(160deg,#1b1545 0%,#110c2c 48%,#080616 100%);">
         <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;">
           <tr>
-            <td style="padding:0 2px 16px;">
+            <td style="padding:0 2px 14px;">
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-radius:999px;overflow:hidden;">
                 <tr>
-                  <td width="46%" height="4" bgcolor="#f4ae3f" style="height:4px;line-height:4px;font-size:0;background-color:#f4ae3f;">&nbsp;</td>
-                  <td width="20%" height="4" bgcolor="#ff8fa3" style="height:4px;line-height:4px;font-size:0;background-color:#ff8fa3;">&nbsp;</td>
-                  <td width="20%" height="4" bgcolor="#a6d2ae" style="height:4px;line-height:4px;font-size:0;background-color:#a6d2ae;">&nbsp;</td>
-                  <td width="14%" height="4" bgcolor="#7c5cbe" style="height:4px;line-height:4px;font-size:0;background-color:#7c5cbe;">&nbsp;</td>
+                  <td width="100%" height="2" bgcolor="#8f86e8" style="height:2px;line-height:2px;font-size:0;background-color:#8f86e8;background-image:linear-gradient(90deg,#2e2560 0%,#b8b1ff 50%,#2e2560 100%);">&nbsp;</td>
                 </tr>
               </table>
             </td>
@@ -138,54 +135,55 @@ export function codeHtml(code, site = DEFAULT_SITE_URL) {
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                 <tr>
                   <td align="left" valign="middle" style="font-family:${FONT_DISPLAY};">
-                    <div class="email-wordmark" style="font-family:${FONT_DISPLAY};font-size:26px;font-weight:700;line-height:1;letter-spacing:-1px;color:#f6eedd;">FSRM<span style="color:#a6d2ae;">.</span></div>
-                    <div class="email-eyebrow" style="margin-top:5px;font-family:${FONT_DISPLAY};font-size:8.5px;font-weight:700;line-height:1.2;letter-spacing:1.5px;text-transform:uppercase;color:#a6d2ae;">Football Score Result Maker</div>
+                    <div class="email-wordmark" style="font-family:${FONT_DISPLAY};font-size:26px;font-weight:700;line-height:1;letter-spacing:-1px;color:#ffffff;">FSRM<span style="color:#b8b1ff;">.</span></div>
+                    <div class="email-eyebrow" style="margin-top:5px;font-family:${FONT_DISPLAY};font-size:8.5px;font-weight:700;line-height:1.2;letter-spacing:1.5px;text-transform:uppercase;color:#b8b1e8;">Football Score Result Maker</div>
                   </td>
                   <td align="right" valign="middle" style="font-family:${FONT_DISPLAY};">
-                    <span class="email-secure" style="display:inline-block;padding:6px 10px;border:1px solid #47385d;border-radius:999px;background-color:#1e162b;color:#f6eedd;font-family:${FONT_DISPLAY};font-size:9px;font-weight:700;letter-spacing:1.3px;text-transform:uppercase;line-height:1;white-space:nowrap;"><span style="color:#f4ae3f;">&#9679;</span>&nbsp;Sign in</span>
+                    <span class="email-secure" style="display:inline-block;padding:6px 10px;border:1px solid #6b60b0;border-radius:999px;background-color:#2a2157;background-image:linear-gradient(180deg,#302762 0%,#1d1642 100%);color:#ffffff;font-family:${FONT_DISPLAY};font-size:9px;font-weight:700;letter-spacing:1.3px;text-transform:uppercase;line-height:1;white-space:nowrap;"><span style="color:#c7c1ff;">&#9679;</span>&nbsp;Sign in</span>
                   </td>
                 </tr>
               </table>
             </td>
           </tr>
           <tr>
-            <td class="email-card" bgcolor="#1c1529" style="padding:24px 20px 22px;border:1px solid #3a2e4d;border-radius:20px;background-color:#1c1529;background-image:linear-gradient(155deg,#2b203e 0%,#1b1428 52%,#251a2b 100%);font-family:${FONT_BODY};">
-              <p class="email-kicker" style="margin:0 0 10px;font-family:${FONT_DISPLAY};font-size:9.5px;font-weight:700;letter-spacing:2px;text-transform:uppercase;line-height:1.4;color:#f4ae3f;"><span style="color:#f4ae3f;">&#9679;</span>&nbsp;One-time pass</p>
-              <h1 class="email-title" style="margin:0 0 10px;font-family:${FONT_DISPLAY};font-size:28px;font-weight:700;line-height:1.08;letter-spacing:-1px;color:#f6eedd;">Your sign-in code</h1>
-              <p class="email-lead" style="margin:0 0 20px;font-family:${FONT_BODY};font-size:13.5px;line-height:1.6;color:#ddd2bf;">Type this code to sign in or create your account. It expires in 10 minutes.</p>
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="email-code-panel" bgcolor="#0f0a17" style="border:1px solid #5a4526;border-radius:16px;background-color:#0f0a17;background-image:linear-gradient(180deg,#161021 0%,#0e0915 100%);">
+            <td class="email-card" bgcolor="#1a133d" style="padding:24px 20px 22px;border:1px solid #5a4f9c;border-top-color:#9b91e6;border-radius:20px;background-color:#1a133d;background-image:linear-gradient(155deg,#2e2560 0%,#1a133d 48%,#130e2d 100%);font-family:${FONT_BODY};">
+              <div style="height:1px;margin:0 0 16px;background-color:#8f86e8;background-image:linear-gradient(90deg,#3a2f7a 0%,#cfc9ff 48%,#3a2f7a 100%);font-size:0;line-height:1px;">&nbsp;</div>
+              <p class="email-kicker" style="margin:0 0 10px;font-family:${FONT_DISPLAY};font-size:9.5px;font-weight:700;letter-spacing:2px;text-transform:uppercase;line-height:1.4;color:#c7c1ff;"><span style="color:#c7c1ff;">&#9679;</span>&nbsp;One-time pass</p>
+              <h1 class="email-title" style="margin:0 0 10px;font-family:${FONT_DISPLAY};font-size:28px;font-weight:700;line-height:1.08;letter-spacing:-1px;color:#ffffff;">Your sign-in code</h1>
+              <p class="email-lead" style="margin:0 0 20px;font-family:${FONT_BODY};font-size:13.5px;line-height:1.6;color:#e6e1ff;">Type this code to sign in or create your account. It expires in 10 minutes.</p>
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="email-code-panel" bgcolor="#1a143f" style="border:1px solid #5a4f9c;border-top-color:#9b91e6;border-radius:16px;background-color:#1a143f;background-image:linear-gradient(180deg,#241b52 0%,#140f33 100%);">
                 <tr>
                   <td class="email-code-pad" style="padding:18px 10px 20px;text-align:center;">
                     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-bottom:12px;">
                       <tr>
-                        <td align="left" style="font-family:${FONT_DISPLAY};font-size:9px;font-weight:700;letter-spacing:1.8px;text-transform:uppercase;line-height:1.2;color:#a398b1;">Sign-in code</td>
-                        <td align="right" style="font-family:${FONT_DISPLAY};font-size:9px;font-weight:700;letter-spacing:1.8px;text-transform:uppercase;line-height:1.2;color:#f4ae3f;">10 min</td>
+                        <td align="left" style="font-family:${FONT_DISPLAY};font-size:9px;font-weight:700;letter-spacing:1.8px;text-transform:uppercase;line-height:1.2;color:#c7c1f4;">Sign-in code</td>
+                        <td align="right" style="font-family:${FONT_DISPLAY};font-size:9px;font-weight:700;letter-spacing:1.8px;text-transform:uppercase;line-height:1.2;color:#ffffff;">10 min</td>
                       </tr>
                     </table>
-                    <div class="email-code" style="font-family:${FONT_DISPLAY};font-size:30px;font-weight:700;line-height:1;letter-spacing:5px;color:#f6eedd;white-space:nowrap;">${first}<span class="email-code-gap" style="display:inline-block;margin-left:10px;">${second}</span></div>
+                    <div class="email-code" style="font-family:${FONT_DISPLAY};font-size:30px;font-weight:700;line-height:1;letter-spacing:5px;color:#ffffff;white-space:nowrap;">${first}<span class="email-code-gap" style="display:inline-block;margin-left:10px;">${second}</span></div>
                   </td>
                 </tr>
               </table>
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="email-spam" bgcolor="#221b12" style="margin-top:16px;border:1px solid #5b4824;border-radius:14px;background-color:#221b12;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="email-spam" bgcolor="#1c1545" style="margin-top:16px;border:1px solid #51468f;border-top-color:#8f86e8;border-radius:14px;background-color:#1c1545;background-image:linear-gradient(180deg,#251c52 0%,#171033 100%);">
                 <tr>
                   <td width="32" valign="top" style="padding:12px 0 12px 13px;">
-                    <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td width="24" height="24" align="center" valign="middle" bgcolor="#2e2415" style="width:24px;height:24px;border:1px solid #6d5528;border-radius:999px;background-color:#2e2415;color:#f4ae3f;font-family:${FONT_DISPLAY};font-size:13px;font-weight:700;line-height:24px;">!</td></tr></table>
+                    <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td width="24" height="24" align="center" valign="middle" bgcolor="#33296e" style="width:24px;height:24px;border:1px solid #8f86e8;border-radius:999px;background-color:#33296e;background-image:linear-gradient(180deg,#3b307c 0%,#281f5c 100%);color:#ffffff;font-family:${FONT_DISPLAY};font-size:13px;font-weight:700;line-height:24px;">!</td></tr></table>
                   </td>
                   <td valign="top" style="padding:11px 13px 11px 9px;font-family:${FONT_BODY};">
-                    <div style="margin-bottom:3px;font-family:${FONT_DISPLAY};font-size:13.5px;font-weight:700;line-height:1.35;color:#f6eedd;">Check your spam or junk folder</div>
-                    <div style="font-family:${FONT_BODY};font-size:12.5px;line-height:1.55;color:#c9bfad;">This code often lands there. If you find it in spam, mark the email as &quot;Not spam&quot; so the next code reaches your inbox.</div>
+                    <div style="margin-bottom:3px;font-family:${FONT_DISPLAY};font-size:13.5px;font-weight:700;line-height:1.35;color:#ffffff;">Check your spam or junk folder</div>
+                    <div style="font-family:${FONT_BODY};font-size:12.5px;line-height:1.55;color:#e0dbff;">This code often lands there. If you find it in spam, mark the email as &quot;Not spam&quot; so the next code reaches your inbox.</div>
                   </td>
                 </tr>
               </table>
-              <p style="margin:16px 0 0;padding-top:14px;border-top:1px solid #342940;font-family:${FONT_BODY};font-size:12px;line-height:1.6;color:#a398b1;">If you did not ask for this code, ignore this email. Nobody can sign in without the code.</p>
+              <p style="margin:16px 0 0;padding-top:14px;border-top:1px solid #423a78;font-family:${FONT_BODY};font-size:12px;line-height:1.6;color:#c7c1f4;">If you did not ask for this code, ignore this email. Nobody can sign in without the code.</p>
             </td>
           </tr>
           <tr>
             <td class="email-cta" align="center" style="padding:18px 12px 0;">
               <table role="presentation" cellpadding="0" cellspacing="0" border="0">
                 <tr>
-                  <td align="center" bgcolor="#f4ae3f" style="border:1px solid #f8ce8b;border-radius:999px;background-color:#f4ae3f;background-image:linear-gradient(180deg,#fbc673 0%,#f4ae3f 48%,#e9981f 100%);">
-                    <a href="${base}/" style="display:inline-block;padding:11px 24px;font-family:${FONT_DISPLAY};font-size:13px;font-weight:700;line-height:1.2;letter-spacing:0.2px;color:#22170f;text-decoration:none;">Open FSRM &rarr;</a>
+                  <td align="center" bgcolor="#2f256f" style="border:1px solid #8f86e8;border-radius:999px;background-color:#2f256f;background-image:linear-gradient(180deg,#3a2e86 0%,#251c5e 100%);">
+                    <a href="${base}/" style="display:inline-block;padding:11px 24px;font-family:${FONT_DISPLAY};font-size:13px;font-weight:700;line-height:1.2;letter-spacing:0.2px;color:#ffffff;text-decoration:none;">Open FSRM &rarr;</a>
                   </td>
                 </tr>
               </table>
@@ -193,9 +191,9 @@ export function codeHtml(code, site = DEFAULT_SITE_URL) {
           </tr>
           <tr>
             <td class="email-foot" align="center" style="padding:18px 6px 0;font-family:${FONT_BODY};">
-              <p style="margin:0 0 8px;font-family:${FONT_DISPLAY};font-size:10px;font-weight:700;letter-spacing:1.6px;text-transform:uppercase;line-height:1.5;color:#b3a9c0;">FSRM &middot; Football Score Result Maker</p>
-              <p style="margin:0 0 10px;font-family:${FONT_BODY};font-size:11.5px;line-height:1.6;color:#a398b1;">This automated email was sent because someone asked for a sign-in code at FSRM.</p>
-              <p style="margin:0;font-family:${FONT_BODY};font-size:11.5px;line-height:1.6;color:#a398b1;"><a href="${base}/" style="color:#ddd2bf;text-decoration:underline;">Website</a> &nbsp;&middot;&nbsp; <a href="${base}/privacy.html" style="color:#ddd2bf;text-decoration:underline;">Privacy</a> &nbsp;&middot;&nbsp; <a href="${base}/terms.html" style="color:#ddd2bf;text-decoration:underline;">Terms</a> &nbsp;&middot;&nbsp; <a href="${base}/contact.html" style="color:#ddd2bf;text-decoration:underline;">Contact</a></p>
+              <p style="margin:0 0 8px;font-family:${FONT_DISPLAY};font-size:10px;font-weight:700;letter-spacing:1.6px;text-transform:uppercase;line-height:1.5;color:#b8b1e8;">FSRM &middot; Football Score Result Maker</p>
+              <p style="margin:0 0 10px;font-family:${FONT_BODY};font-size:11.5px;line-height:1.6;color:#a79fdf;">This automated email was sent because someone asked for a sign-in code at FSRM.</p>
+              <p style="margin:0;font-family:${FONT_BODY};font-size:11.5px;line-height:1.6;color:#a79fdf;"><a href="${base}/" style="color:#e6e1ff;text-decoration:underline;">Website</a> &nbsp;&middot;&nbsp; <a href="${base}/privacy.html" style="color:#e6e1ff;text-decoration:underline;">Privacy</a> &nbsp;&middot;&nbsp; <a href="${base}/terms.html" style="color:#e6e1ff;text-decoration:underline;">Terms</a> &nbsp;&middot;&nbsp; <a href="${base}/contact.html" style="color:#e6e1ff;text-decoration:underline;">Contact</a></p>
             </td>
           </tr>
         </table>
