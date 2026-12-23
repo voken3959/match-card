@@ -2,6 +2,7 @@ import express from "express";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { mountAuth } from "./auth.js";
+import { cleanTeamName, listUnsupportedTeams, rememberUnsupportedTeams, teamNameKey } from "./unsupported-store.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3001;
@@ -647,8 +648,137 @@ function parseInput(raw) {
 /* ------------------------------------------------------------------ */
 /* Resolve an input into match candidates                              */
 /* ------------------------------------------------------------------ */
-function titleCase(s) {
-  return String(s || "").replace(/\b[a-z]/g, (c) => c.toUpperCase());
+const CLUB_WORDS = {
+  fc: "FC", afc: "AFC", cf: "CF", sc: "SC", ac: "AC", as: "AS", ss: "SS", ssc: "SSC",
+  sk: "SK", sv: "SV", fk: "FK", bk: "BK", if: "IF", cd: "CD", ca: "CA", ud: "UD",
+  sd: "SD", rc: "RC", rcd: "RCD",
+};
+const LEADING_CLUB_WORDS = new Set([
+  "fc", "afc", "cf", "sc", "ac", "as", "ss", "ssc", "sk", "sv", "fk", "bk", "if",
+  "cd", "ca", "ud", "sd", "rc", "rcd",
+]);
+
+// Friendly team name for messages and the unsupported list. It keeps diacritics
+// and mixed-case names such as "ŁKS", but tidies all-lowercase names from links.
+function formatTeamName(clean) {
+  const asciiAllCaps =
+    /^[\x20-\x7e]+$/.test(clean) && clean === clean.toUpperCase() && clean !== clean.toLowerCase();
+  return clean
+    .split(" ")
+    .map((word) => {
+      const low = word.toLowerCase();
+      if (CLUB_WORDS[low]) return CLUB_WORDS[low];
+      if (word === low || (asciiAllCaps && word.length >= 5)) {
+        return low.charAt(0).toUpperCase() + low.slice(1);
+      }
+      return word;
+    })
+    .join(" ");
+}
+
+function displayTeamName(value) {
+  const clean = String(value || "")
+    .replace(/[\u0000-\u001f\u007f]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 60);
+  return clean ? formatTeamName(clean) : "";
+}
+
+// Only names that look like a club name go in the public list.
+function prettyTeamName(value) {
+  const clean = cleanTeamName(value);
+  return clean ? formatTeamName(clean) : "";
+}
+
+function splitPenalty(home, away) {
+  const first = (name) => String(name || "").trim().split(/\s+/)[0].toLowerCase();
+  return Number(LEADING_CLUB_WORDS.has(first(home))) + Number(LEADING_CLUB_WORDS.has(first(away)));
+}
+
+const GENERIC_CLUB_WORDS = new Set([
+  "united", "city", "town", "athletic", "rovers", "wanderers", "albion", "county",
+  "sporting", "racing", "olympic", "olympique", "dynamo", "real", "inter",
+  "international", "sports", "sport", "stars", "star",
+]);
+
+// A token matches exactly, or (for longer words) by a close prefix like Barca.
+function tokenMatch(q, t) {
+  if (q === t) return true;
+  if (q.length < 5) return false;
+  const [short, long] = q.length <= t.length ? [q, t] : [t, q];
+  return long.startsWith(short) && short.length / long.length >= 0.55;
+}
+
+function candidateCoversSide(query, candidate) {
+  const q = normTokens(query);
+  if (!q.length) return false;
+  if (q.length === 1 && GENERIC_CLUB_WORDS.has(q[0])) return false;
+  for (const raw of [candidate.name, candidate.shortName]) {
+    const tokens = normTokens(raw);
+    if (!tokens.length) continue;
+    // Treat runs of initials as one token: "D.C. United" also matches "DC United".
+    const compact = [];
+    let initials = "";
+    for (const token of tokens) {
+      if (token.length === 1) initials += token;
+      else {
+        if (initials) { compact.push(initials); initials = ""; }
+        compact.push(token);
+      }
+    }
+    if (initials) compact.push(initials);
+    for (const variant of compact.length !== tokens.length ? [tokens, compact] : [tokens]) {
+      if (q.every((qt) => variant.some((tt) => tokenMatch(qt, tt)))) return true;
+    }
+  }
+  return false;
+}
+
+function sideIsCredible(query, candidates) {
+  return (candidates || []).some((candidate) => candidateCoversSide(query, candidate));
+}
+
+// Pick the most likely split for a failed link: real found sides count, while
+// balance and club-word placement break ties between weak or missing sides.
+function splitScore(sp, homeOk, awayOk) {
+  const words = (name) => String(name || "").trim().split(/\s+/).filter(Boolean).length;
+  const found = Number(homeOk) + Number(awayOk);
+  const imbalance = Math.abs(words(sp.home) - words(sp.away));
+  return found * 2 - imbalance * 0.6 - splitPenalty(sp.home, sp.away) * 0.8;
+}
+
+// Stores the teams that could not be found and returns the full list for the error panel.
+async function teamListSnapshot(missingNames = []) {
+  const extra = [];
+  const seenExtra = new Set();
+  for (const value of missingNames) {
+    const name = prettyTeamName(value);
+    const key = teamNameKey(name);
+    if (!name || !key || seenExtra.has(key)) continue;
+    seenExtra.add(key);
+    extra.push(name);
+  }
+  if (!extra.length) return [];
+  let stored = [];
+  try {
+    stored = await rememberUnsupportedTeams(extra);
+  } catch (error) {
+    console.error("unsupported teams store failed:", error?.message || error);
+    try {
+      stored = await listUnsupportedTeams();
+    } catch {}
+  }
+  const seen = new Set();
+  const all = [];
+  for (const value of [...extra, ...stored]) {
+    const name = prettyTeamName(value);
+    const key = teamNameKey(name);
+    if (!name || !key || seen.has(key)) continue;
+    seen.add(key);
+    all.push(name);
+  }
+  return all.sort((a, b) => a.localeCompare(b, "en", { sensitivity: "base" }));
 }
 
 function proxiedLogo(url) {
@@ -685,46 +815,88 @@ async function resolveQuery(raw) {
   }
 
   let anyTeams = null;
+  let bestMiss = null;
   for (const sp of splits) {
     const [homeCands, awayCands] = await Promise.all([
       teamCandidates(sp.home),
       teamCandidates(sp.away),
     ]);
-    if (!homeCands.length || !awayCands.length) continue;
-    if (!anyTeams) anyTeams = sp;
+    const rawHomeOk = homeCands.length > 0;
+    const rawAwayOk = awayCands.length > 0;
 
-    const found = await fixturesBetween(homeCands, awayCands);
-    if (!found.length) continue;
-
-    const seen = new Set();
-    const unique = [];
-    for (const m of found) {
-      if (!seen.has(m.id)) {
-        seen.add(m.id);
-        unique.push(m);
+    if (rawHomeOk && rawAwayOk) {
+      const found = await fixturesBetween(homeCands, awayCands);
+      if (found.length) {
+        const seen = new Set();
+        const unique = [];
+        for (const m of found) {
+          if (!seen.has(m.id)) {
+            seen.add(m.id);
+            unique.push(m);
+          }
+        }
+        const matches = sortMatches(unique).slice(0, 6).map(decorate);
+        return {
+          status: 200,
+          body: {
+            query: raw,
+            teams: { home: matches[0].home.name, away: matches[0].away.name },
+            matches,
+          },
+        };
       }
     }
-    const matches = sortMatches(unique).slice(0, 6).map(decorate);
-    return {
-      status: 200,
-      body: {
-        query: raw,
-        teams: { home: matches[0].home.name, away: matches[0].away.name },
-        matches,
-      },
-    };
+
+    const homeOk = rawHomeOk && sideIsCredible(sp.home, homeCands);
+    const awayOk = rawAwayOk && sideIsCredible(sp.away, awayCands);
+    if (homeOk && awayOk) {
+      if (!anyTeams) anyTeams = sp;
+      continue;
+    }
+
+    const score = splitScore(sp, homeOk, awayOk);
+    if (!bestMiss || score > bestMiss.score) {
+      bestMiss = { home: sp.home, away: sp.away, homeOk, awayOk, score };
+    }
   }
 
   if (anyTeams) {
     return {
       status: 404,
       body: {
-        error: `Found ${titleCase(anyTeams.home)} and ${titleCase(
+        error: `Found ${displayTeamName(anyTeams.home)} and ${displayTeamName(
           anyTeams.away
         )}, but no match between them in the current season.`,
       },
     };
   }
+
+  if (bestMiss) {
+    const home = displayTeamName(bestMiss.home);
+    const away = displayTeamName(bestMiss.away);
+    const missing = [];
+    if (!bestMiss.homeOk) {
+      const name = prettyTeamName(bestMiss.home);
+      if (name) missing.push(name);
+    }
+    if (!bestMiss.awayOk) {
+      const name = prettyTeamName(bestMiss.away);
+      if (name) missing.push(name);
+    }
+    const unsupported = missing.length ? await teamListSnapshot(missing) : [];
+    let error;
+    if (!bestMiss.homeOk && !bestMiss.awayOk) {
+      error = `Could not find ${home} or ${away}. This match may be in a league our football data does not cover yet.`;
+    } else if (!bestMiss.homeOk) {
+      error = `Could not find ${home}. We found ${away}, but this match may be in a league our football data does not cover yet.`;
+    } else {
+      error = `Could not find ${away}. We found ${home}, but this match may be in a league our football data does not cover yet.`;
+    }
+    const body = { error, missing };
+    if (unsupported.length) body.unsupported = unsupported;
+    return { status: 404, body };
+  }
+
   return {
     status: 404,
     body: { error: "Could not find those teams. Check the spelling, or paste the match link again." },

@@ -14,11 +14,54 @@ import { openHistory } from "./history.js";
 
 state.premium = false;
 const limits = createLimits(state);
+const unsupportedHost = document.getElementById("unsupportedBox");
 
-function setStatus(kind, message) {
+function hideUnsupportedTeams() {
+  if (!unsupportedHost) return;
+  unsupportedHost.replaceChildren();
+  unsupportedHost.hidden = true;
+}
+
+function appendUnsupportedTeams(parent, teams, missing) {
+  const box = document.createElement("div");
+  box.className = "unsupported";
+  const title = document.createElement("p");
+  title.className = "unsupported-title";
+  title.textContent =
+    teams.length === 1 ? "1 team not supported yet" : `${teams.length} teams not supported yet`;
+  const note = document.createElement("p");
+  note.className = "unsupported-note";
+  note.textContent =
+    "Our match data cannot find these teams. This list grows when people try a team or league that is not covered yet.";
+  const list = document.createElement("ul");
+  list.className = "unsupported-list";
+  list.setAttribute("aria-label", "Teams not supported yet");
+  list.tabIndex = 0;
+  const current = new Set(
+    (Array.isArray(missing) ? missing : []).map((name) => String(name).toLowerCase())
+  );
+  for (const value of teams) {
+    const name = typeof value === "string" ? value.trim() : "";
+    if (!name) continue;
+    const li = document.createElement("li");
+    li.className = "unsupported-team";
+    li.textContent = name;
+    if (current.has(name.toLowerCase())) {
+      li.classList.add("is-current");
+      li.title = "From your input";
+    }
+    list.append(li);
+  }
+  if (!list.children.length) return;
+  box.append(title, note, list);
+  parent.append(box);
+}
+
+function setStatus(kind, message, detail = null) {
   const el = els.status;
   el.className = "status";
   el.innerHTML = "";
+  hideUnsupportedTeams();
   if (kind === "loading") {
     const sp = document.createElement("span");
     sp.className = "spinner";
@@ -27,6 +70,10 @@ function setStatus(kind, message) {
   } else if (kind === "error") {
     el.classList.add("error");
     el.textContent = message || "Something went wrong. Try again.";
+    if (detail && Array.isArray(detail.unsupported) && unsupportedHost) {
+      appendUnsupportedTeams(unsupportedHost, detail.unsupported, detail.missing);
+      unsupportedHost.hidden = !unsupportedHost.children.length;
+    }
   } else if (kind === "ok" && message) {
     el.classList.add("success");
     el.textContent = message;
@@ -217,7 +264,10 @@ async function resolve(raw, { restoreSaved = false } = {}) {
     } catch {}
     if (seq !== resolveSeq) return;
     if (!res.ok) {
-      setStatus("error", data.error || "Could not find that match. Check the link and try again.");
+      setStatus("error", data.error || "Could not find that match. Check the link and try again.", {
+        unsupported: data.unsupported,
+        missing: data.missing,
+      });
       return;
     }
     const matches = Array.isArray(data.matches) ? data.matches : [];

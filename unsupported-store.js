@@ -1,0 +1,160 @@
+/* FSRM — teams the football data could not find.
+   A private Vercel Blob store in production, a local JSON file in development. */
+
+import fs from "node:fs/promises";
+import path from "node:path";
+import { blobAuth, env, putBlobJson, readBlobJson } from "./blob-store.js";
+
+const INDEX_PATH = "fsrm/unsupported-teams.json";
+export const MAX_UNSUPPORTED_TEAMS = 500;
+const MAX_NAME_LENGTH = 60;
+const MAX_NAME_WORDS = 10;
+const TEAM_NAME_RX = /^[\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N} .&'’\-()/,]*$/u;
+
+export function cleanTeamName(value) {
+  const raw = String(value ?? "")
+    .replace(/[\u0000-\u001f\u007f]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!raw || raw.length > MAX_NAME_LENGTH) return "";
+  if (!TEAM_NAME_RX.test(raw)) return "";
+  if (!/\p{L}/u.test(raw)) return "";
+  if (raw.split(" ").length > MAX_NAME_WORDS) return "";
+  if (/www\.|https?:|\.com\b|\.net\b|\.org\b/i.test(raw)) return "";
+  return raw;
+}
+
+export function teamNameKey(name) {
+  return cleanTeamName(name)
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+}
+
+function memoryDoc() {
+  return (globalThis.__fsrmUnsupportedTeams ||= { version: 1, teams: [] });
+}
+
+function localFile() {
+  return env("UNSUPPORTED_TEAMS_FILE") || path.join(process.cwd(), ".data", "unsupported-teams.json");
+}
+
+function cleanDoc(data) {
+  const raw = Array.isArray(data?.teams) ? data.teams : [];
+  const out = [];
+  const seen = new Set();
+  for (const item of raw) {
+    const source = typeof item === "string" ? { name: item } : item || {};
+    const name = cleanTeamName(source.name);
+    const key = teamNameKey(name);
+    if (!name || !key || seen.has(key)) continue;
+    seen.add(key);
+    out.push({
+      name,
+      tries: Math.max(1, Number(source.tries) || 1),
+      firstAt: Number(source.firstAt) || 0,
+      lastAt: Number(source.lastAt) || 0,
+    });
+  }
+  return { version: 1, teams: out };
+}
+
+function sortedNames(teams) {
+  return teams.map((team) => team.name).sort((a, b) => a.localeCompare(b, "en", { sensitivity: "base" }));
+}
+
+/* ------------------------------------------------------------------ */
+/* Read and write                                                      */
+/* ------------------------------------------------------------------ */
+async function readDoc() {
+  if (blobAuth()) {
+    try {
+      const data = await readBlobJson(INDEX_PATH);
+      return data ? cleanDoc(data) : { version: 1, teams: [] };
+    } catch (error) {
+      console.error("unsupported teams read failed:", error?.message || error);
+      return cleanDoc(memoryDoc());
+    }
+  }
+  if (env("VERCEL")) return cleanDoc(memoryDoc());
+  try {
+    const raw = await fs.readFile(localFile(), "utf8");
+    return cleanDoc(JSON.parse(raw));
+  } catch (error) {
+    if (error?.code !== "ENOENT" && !(error instanceof SyntaxError)) {
+      console.error("unsupported teams read failed:", error?.message || error);
+    }
+    return { version: 1, teams: [] };
+  }
+}
+
+async function writeDoc(doc) {
+  if (blobAuth()) {
+    await putBlobJson(INDEX_PATH, doc);
+    return;
+  }
+  if (env("VERCEL")) {
+    const mem = memoryDoc();
+    mem.version = 1;
+    mem.teams = doc.teams.map((team) => ({ ...team }));
+    return;
+  }
+  const file = localFile();
+  await fs.mkdir(path.dirname(file), { recursive: true });
+  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
+  await fs.writeFile(tmp, JSON.stringify(doc, null, 1), "utf8");
+  await fs.rename(tmp, file);
+}
+
+let queue = Promise.resolve();
+function serialize(task) {
+  const run = queue.then(task, task);
+  queue = run.catch(() => {});
+  return run;
+}
+
+/* ------------------------------------------------------------------ */
+/* Public store API                                                    */
+/* ------------------------------------------------------------------ */
+// Adds the names and returns the full, sorted list in one go.
+export async function rememberUnsupportedTeams(names) {
+  const fresh = [];
+  const freshSeen = new Set();
+  for (const value of Array.isArray(names) ? names : []) {
+    const name = cleanTeamName(value);
+    const key = teamNameKey(name);
+    if (!name || !key || freshSeen.has(key)) continue;
+    freshSeen.add(key);
+    fresh.push(name);
+  }
+  if (!fresh.length) return listUnsupportedTeams();
+
+  return serialize(async () => {
+    const doc = await readDoc();
+    const now = Date.now();
+    const byKey = new Map(doc.teams.map((team) => [teamNameKey(team.name), team]));
+    fresh.forEach((name, index) => {
+      const at = now + index;
+      const key = teamNameKey(name);
+      const hit = byKey.get(key);
+      if (hit) {
+        hit.tries += 1;
+        hit.lastAt = at;
+      } else {
+        byKey.set(key, { name, tries: 1, firstAt: at, lastAt: at });
+      }
+    });
+    let teams = [...byKey.values()];
+    if (teams.length > MAX_UNSUPPORTED_TEAMS) {
+      teams.sort((a, b) => b.lastAt - a.lastAt || b.tries - a.tries || a.name.localeCompare(b.name));
+      teams = teams.slice(0, MAX_UNSUPPORTED_TEAMS);
+    }
+    await writeDoc({ version: 1, teams });
+    return sortedNames(teams);
+  });
+}
+
+export async function listUnsupportedTeams() {
+  const doc = await readDoc();
+  return sortedNames(doc.teams);
+}
