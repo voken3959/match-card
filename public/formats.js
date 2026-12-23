@@ -1469,15 +1469,26 @@ function layoutHeadline(ctx, data, W, H, c) {
     }
   }
   const gap = league ? Math.max(38, league.maxW / 2 + 12) : 0;
+  // Lines fade in from the outer sides and fade out again at the league logo.
+  const outerFade = 128;
+  const logoFade = 52;
+  const bottomFade = 160;
   const lines = [
     {
       y: topLineY,
       width: lineWidth,
       segments: gap
-        ? [[lineX1, W / 2 - gap], [W / 2 + gap, lineX2]]
-        : [[lineX1, lineX2]],
+        ? [
+          { x1: lineX1, x2: W / 2 - gap, fadeIn: outerFade, fadeOut: logoFade },
+          { x1: W / 2 + gap, x2: lineX2, fadeIn: logoFade, fadeOut: outerFade },
+        ]
+        : [{ x1: lineX1, x2: lineX2, fadeIn: outerFade, fadeOut: outerFade }],
     },
-    { y: bottomLineY, width: lineWidth, segments: [[lineX1, lineX2]] },
+    {
+      y: bottomLineY,
+      width: lineWidth,
+      segments: [{ x1: lineX1, x2: lineX2, fadeIn: bottomFade, fadeOut: bottomFade }],
+    },
   ];
 
   const scoreStr = data.hasScore ? `${data.homeNum} - ${data.awayNum}` : "VS";

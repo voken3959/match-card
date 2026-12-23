@@ -1150,15 +1150,31 @@ function drawCustomBackdrop(layout) {
     g.addColorStop(1, colorWithAlpha(baseColor, cap(0.985)));
     ctx.fillStyle = g;
     ctx.fillRect(0, top, W, H - top);
-    // Divider lines sit above the lower shade; the top line breaks for the league logo.
+    // Divider lines sit above the lower shade. Each segment fades in and out
+    // at its ends, including the gap around the league logo.
     ctx.save();
     setShadow("rgba(0,0,0,0.4)", 12, 3);
-    ctx.strokeStyle = colorWithAlpha(t.accent, 0.96);
-    ctx.lineCap = "butt";
+    const full = colorWithAlpha(t.accent, 0.96);
+    const clear = colorWithAlpha(t.accent, 0);
     for (const line of Array.isArray(layout.lines) ? layout.lines : []) {
       ctx.lineWidth = line.width || 5;
-      for (const [x1, x2] of line.segments || []) {
-        if (x2 - x1 < 2) continue;
+      for (const seg of line.segments || []) {
+        const { x1, x2 } = seg;
+        const len = x2 - x1;
+        if (!(len >= 2)) continue;
+        let fi = Math.max(0, seg.fadeIn || 0);
+        let fo = Math.max(0, seg.fadeOut || 0);
+        if (fi + fo > len) {
+          const k = len / (fi + fo);
+          fi *= k;
+          fo *= k;
+        }
+        const grad = ctx.createLinearGradient(x1, 0, x2, 0);
+        grad.addColorStop(0, fi > 0 ? clear : full);
+        if (fi > 0) grad.addColorStop(fi / len, full);
+        grad.addColorStop(1 - fo / len, full);
+        grad.addColorStop(1, fo > 0 ? clear : full);
+        ctx.strokeStyle = grad;
         ctx.beginPath();
         ctx.moveTo(x1, line.y);
         ctx.lineTo(x2, line.y);
