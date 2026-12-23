@@ -94,6 +94,7 @@ async function getJson(url, ttlMs = 10 * 60_000) {
 const STOP = new Set([
   "fc", "afc", "cf", "sc", "ac", "as", "ss", "ssc", "sk", "sv", "fk", "bk", "if",
   "club", "the", "football", "futebol", "cd", "ca", "ud", "sd", "rc", "rcd",
+  "mc", "pfc", "cs", "es", "us", "js",
   "de", "do", "da", "del", "la", "le", "el",
 ]);
 const ALIAS = { man: "manchester", utd: "united", st: "saint" };
@@ -702,7 +703,8 @@ function parseInput(raw) {
 const CLUB_WORDS = {
   fc: "FC", afc: "AFC", cf: "CF", sc: "SC", ac: "AC", as: "AS", ss: "SS", ssc: "SSC",
   sk: "SK", sv: "SV", fk: "FK", bk: "BK", if: "IF", cd: "CD", ca: "CA", ud: "UD",
-  sd: "SD", rc: "RC", rcd: "RCD",
+  sd: "SD", rc: "RC", rcd: "RCD", mc: "MC", pfc: "PFC", cs: "CS", es: "ES", us: "US",
+  js: "JS",
 };
 const LEADING_CLUB_WORDS = new Set([
   "fc", "afc", "cf", "sc", "ac", "as", "ss", "ssc", "sk", "sv", "fk", "bk", "if",
@@ -742,11 +744,6 @@ function prettyTeamName(value) {
   return clean ? formatTeamName(clean) : "";
 }
 
-function splitPenalty(home, away) {
-  const first = (name) => String(name || "").trim().split(/\s+/)[0].toLowerCase();
-  return Number(LEADING_CLUB_WORDS.has(first(home))) + Number(LEADING_CLUB_WORDS.has(first(away)));
-}
-
 const GENERIC_CLUB_WORDS = new Set([
   "united", "city", "town", "athletic", "rovers", "wanderers", "albion", "county",
   "sporting", "racing", "olympic", "olympique", "dynamo", "real", "inter",
@@ -761,42 +758,116 @@ function tokenMatch(q, t) {
   return long.startsWith(short) && short.length / long.length >= 0.55;
 }
 
+// Token spellings of a team name from the data. Runs of initials also count as
+// one token, so "D.C. United" matches "DC United".
+function teamTokenVariants(name) {
+  const tokens = normTokens(name);
+  if (!tokens.length) return [];
+  const compact = [];
+  let initials = "";
+  for (const token of tokens) {
+    if (token.length === 1) initials += token;
+    else {
+      if (initials) { compact.push(initials); initials = ""; }
+      compact.push(token);
+    }
+  }
+  if (initials) compact.push(initials);
+  return compact.length !== tokens.length ? [tokens, compact] : [tokens];
+}
+
 function candidateCoversSide(query, candidate) {
   const q = normTokens(query);
   if (!q.length) return false;
   if (q.length === 1 && GENERIC_CLUB_WORDS.has(q[0])) return false;
+  return sideMatches(q, candidate).length > 0;
+}
+
+// Every way a club name from the data can cover all words of a side: the words
+// the side leaves out, whether the side is the whole name, and whether it is
+// just the start of a longer name ("PSV" in PSV Eindhoven).
+function sideMatches(q, candidate) {
+  const out = [];
   for (const raw of [candidate.name, candidate.shortName]) {
-    const tokens = normTokens(raw);
-    if (!tokens.length) continue;
-    // Treat runs of initials as one token: "D.C. United" also matches "DC United".
-    const compact = [];
-    let initials = "";
-    for (const token of tokens) {
-      if (token.length === 1) initials += token;
-      else {
-        if (initials) { compact.push(initials); initials = ""; }
-        compact.push(token);
-      }
-    }
-    if (initials) compact.push(initials);
-    for (const variant of compact.length !== tokens.length ? [tokens, compact] : [tokens]) {
-      if (q.every((qt) => variant.some((tt) => tokenMatch(qt, tt)))) return true;
+    for (const variant of teamTokenVariants(raw)) {
+      if (!variant.length || !q.every((qt) => variant.some((tt) => tokenMatch(qt, tt)))) continue;
+      const extra = variant.filter((tt) => !q.some((qt) => tokenMatch(qt, tt)));
+      const full = extra.length === 0;
+      const leading = !full && q.every((qt, i) => variant[i] && tokenMatch(qt, variant[i]));
+      out.push({ extra, full, leading });
     }
   }
-  return false;
+  return out;
 }
 
 function sideIsCredible(query, candidates) {
   return (candidates || []).some((candidate) => candidateCoversSide(query, candidate));
 }
 
-// Pick the most likely split for a failed link: real found sides count, while
-// balance and club-word placement break ties between weak or missing sides.
-function splitScore(sp, homeOk, awayOk) {
-  const words = (name) => String(name || "").trim().split(/\s+/).filter(Boolean).length;
-  const found = Number(homeOk) + Number(awayOk);
-  const imbalance = Math.abs(words(sp.home) - words(sp.away));
-  return found * 2 - imbalance * 0.6 - splitPenalty(sp.home, sp.away) * 0.8;
+// How well one side of a guessed split names a real team. A whole club name is
+// strong evidence. The start of a longer club name ("Boca" in Boca Juniors) is
+// weaker, a piece from the middle or end ("Baku" in Neftchi Baku) counts
+// against the split, and a piece whose missing words sit on the other side
+// shows the split cut one name in two.
+function sideEvidence(query, other, candidates) {
+  const q = normTokens(query);
+  if (!q.length) return 0;
+  if (q.length === 1 && GENERIC_CLUB_WORDS.has(q[0])) return 0;
+  const o = normTokens(other);
+  let covered = false;
+  let score = -0.6;
+  for (const c of (candidates || []).slice(0, 4)) {
+    for (const m of sideMatches(q, c)) {
+      if (m.extra.some((tt) => o.some((ot) => tokenMatch(tt, ot) || tokenMatch(ot, tt)))) return -0.8;
+      covered = true;
+      if (m.full) score = Math.max(score, 2.6);
+      else if (m.leading) score = Math.max(score, 1.2);
+    }
+  }
+  return covered ? score : 0;
+}
+
+// Connector words stay inside a club name ("Granja dos Cavaleiros", "Leones de
+// Centro Habana"). A split that leaves one hanging at the cut is almost surely
+// in the wrong place.
+const HOME_END_JOINERS = new Set([
+  "de", "do", "da", "dos", "das", "del", "di", "du", "des", "of", "and", "y", "e",
+  "la", "le", "el", "los", "las", "the",
+]);
+const AWAY_START_JOINERS = new Set(["de", "do", "da", "dos", "das", "del", "di", "du", "des", "of"]);
+// Club words that normally sit at the front of a name ("MC Bus FC").
+const PREFIX_ONLY_CLUB_WORDS = new Set(["mc"]);
+const INNER_CLUB_WORDS = new Set([...LEADING_CLUB_WORDS, "club", "mc", "pfc"]);
+
+function splitWords(name) {
+  return String(name || "").trim().split(/\s+/).filter(Boolean);
+}
+
+// Pick the most likely split for a link the data cannot confirm. Club-word
+// placement, connectors and real team names decide it. When two splits fit
+// just as well, the caller asks for the two names instead of guessing.
+function splitScore(sp, homeEvidence, awayEvidence) {
+  const hw = splitWords(sp.home);
+  const aw = splitWords(sp.away);
+  let score = 0;
+  for (const words of [hw, aw]) {
+    if (!words.length) continue;
+    if (LEADING_CLUB_WORDS.has(words[0])) score -= 0.8;
+    if (PREFIX_ONLY_CLUB_WORDS.has(words[words.length - 1])) score -= 0.9;
+    else if (words.length > 1 && LEADING_CLUB_WORDS.has(words[words.length - 1])) score += 0.6;
+    for (let i = 1; i < words.length - 1; i++) {
+      if (INNER_CLUB_WORDS.has(words[i])) score -= 0.9;
+    }
+    if (!normTokens(words.join(" ")).length) score -= 12;
+  }
+  if (hw.length && HOME_END_JOINERS.has(hw[hw.length - 1])) score -= 1.5;
+  if (aw.length && AWAY_START_JOINERS.has(aw[0])) score -= 3;
+  else if (aw.length && /^\d+$/.test(aw[0])) score -= 1;
+  if (hw.length && aw.length) score -= Math.max(0, Math.abs(hw.length - aw.length) - 2) * 0.75;
+  // A match only counts when the cut does not leave a connector hanging.
+  if (homeEvidence && hw.length && !HOME_END_JOINERS.has(hw[hw.length - 1])) score += homeEvidence;
+  if (awayEvidence && aw.length && !AWAY_START_JOINERS.has(aw[0])) score += awayEvidence;
+  return score;
 }
 
 // Stores the teams that could not be found and returns the full list for the error panel.
@@ -867,6 +938,7 @@ async function resolveQuery(raw) {
 
   let anyTeams = null;
   let bestMiss = null;
+  const scores = [];
   for (const sp of splits) {
     const [homeCands, awayCands] = await Promise.all([
       teamCandidates(sp.home),
@@ -919,7 +991,12 @@ async function resolveQuery(raw) {
       }
     }
 
-    const score = splitScore(sp, homeOk, awayOk);
+    const score = splitScore(
+      sp,
+      sideEvidence(sp.home, sp.away, homeCands),
+      sideEvidence(sp.away, sp.home, awayCands)
+    );
+    scores.push(score);
     if (!bestMiss || score > bestMiss.score) {
       bestMiss = { home: sp.home, away: sp.away, homeOk, awayOk, homeNoData, awayNoData, score };
     }
@@ -937,6 +1014,18 @@ async function resolveQuery(raw) {
   }
 
   if (bestMiss) {
+    // Two splits fit the link just as well. Do not guess: a wrong cut would
+    // merge two clubs into one name.
+    const topCount = scores.filter((value) => Math.abs(value - bestMiss.score) < 1e-9).length;
+    if (topCount > 1) {
+      return {
+        status: 404,
+        body: {
+          error:
+            "I could not tell where one team name ends and the other starts in this link. Type the two team names with 'vs' between them.",
+        },
+      };
+    }
     const missing = [];
     if (!bestMiss.homeOk) {
       const name = prettyTeamName(bestMiss.home);

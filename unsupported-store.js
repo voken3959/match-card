@@ -7,6 +7,17 @@ import { blobAuth, env, putBlobJson, readBlobJson } from "./blob-store.js";
 
 const INDEX_PATH = "fsrm/unsupported-teams.json";
 export const MAX_UNSUPPORTED_TEAMS = 500;
+const DOC_VERSION = 2;
+// Names that the old link splitter saved when it cut a two-team link in the
+// wrong place. They are not clubs; drop them once, when an older list loads.
+const LEGACY_SPLIT_NAMES = new Set([
+  "baku chado elmler",
+  "bus fc pfmk contentcreators",
+  "cajueiros granja",
+  "chto xotite delayte",
+  "dos cavaleiros",
+  "nunez leones de centro habana",
+]);
 const MAX_NAME_LENGTH = 60;
 const MAX_NAME_WORDS = 10;
 const TEAM_NAME_RX = /^[\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N} .&'’\-()/,]*$/u;
@@ -47,7 +58,7 @@ export function teamNameKey(name) {
 }
 
 function memoryDoc() {
-  return (globalThis.__fsrmUnsupportedTeams ||= { version: 1, teams: [] });
+  return (globalThis.__fsrmUnsupportedTeams ||= { version: DOC_VERSION, teams: [] });
 }
 
 function localFile() {
@@ -55,6 +66,7 @@ function localFile() {
 }
 
 function cleanDoc(data) {
+  const version = Number(data?.version) || 1;
   const raw = Array.isArray(data?.teams) ? data.teams : [];
   const out = [];
   const seen = new Set();
@@ -63,6 +75,7 @@ function cleanDoc(data) {
     const name = cleanTeamName(source.name);
     const key = teamNameKey(name);
     if (!name || !key || seen.has(key)) continue;
+    if (version < DOC_VERSION && LEGACY_SPLIT_NAMES.has(key)) continue;
     seen.add(key);
     out.push({
       name,
@@ -71,7 +84,7 @@ function cleanDoc(data) {
       lastAt: Number(source.lastAt) || 0,
     });
   }
-  return { version: 1, teams: out };
+  return { version: DOC_VERSION, teams: out };
 }
 
 function sortedNames(teams) {
@@ -85,7 +98,7 @@ async function readDoc() {
   if (blobAuth()) {
     try {
       const data = await readBlobJson(INDEX_PATH);
-      return data ? cleanDoc(data) : { version: 1, teams: [] };
+      return data ? cleanDoc(data) : { version: DOC_VERSION, teams: [] };
     } catch (error) {
       console.error("unsupported teams read failed:", error?.message || error);
       return cleanDoc(memoryDoc());
@@ -99,7 +112,7 @@ async function readDoc() {
     if (error?.code !== "ENOENT" && !(error instanceof SyntaxError)) {
       console.error("unsupported teams read failed:", error?.message || error);
     }
-    return { version: 1, teams: [] };
+    return { version: DOC_VERSION, teams: [] };
   }
 }
 
@@ -110,7 +123,7 @@ async function writeDoc(doc) {
   }
   if (env("VERCEL")) {
     const mem = memoryDoc();
-    mem.version = 1;
+    mem.version = DOC_VERSION;
     mem.teams = doc.teams.map((team) => ({ ...team }));
     return;
   }
@@ -164,7 +177,7 @@ export async function rememberUnsupportedTeams(names) {
       teams.sort((a, b) => b.lastAt - a.lastAt || b.tries - a.tries || a.name.localeCompare(b.name));
       teams = teams.slice(0, MAX_UNSUPPORTED_TEAMS);
     }
-    await writeDoc({ version: 1, teams });
+    await writeDoc({ version: DOC_VERSION, teams });
     return sortedNames(teams);
   });
 }
